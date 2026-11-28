@@ -872,6 +872,42 @@ it.each([
   }
 });
 
+// regression: a source file's fold was keyed by the whole patch's hash, so any refresh dropped it
+it("keeps a source file expanded when a background refresh changes another file", async () => {
+  const paths = ["early-0.ts", "early-1.test.ts", "early-2.generated.ts"];
+  const patchFor = (refreshed: boolean) => ({
+    ...firstPage,
+    patch: (refreshed ? [...paths, "early-3.ts"] : paths).map((path) => filePatch(path)).join(""),
+  });
+  using fixture = setup(null, { patch: patchFor(false), changedFiles: paths.length });
+  __setClientSettingsForTests({ ...getClientSettings(), diffFilesCollapsed: true });
+  const backgroundTab = (backgroundRefreshToken: number) =>
+    fixture.tab(0, {
+      detail: { ...detail, changedFiles: paths.length + backgroundRefreshToken },
+      backgroundRefreshToken,
+    });
+  const container = document.createElement("div");
+  container.className = "flex h-[700px] w-[900px]";
+  await using screen = await render(backgroundTab(0), { container });
+  await expect.element(screen.getByText("3 files", { exact: true })).toBeVisible();
+  const diffToggle = async (path: string) => {
+    const header = screen.getByText(path, { exact: true }).first();
+    await expect.element(header).toBeVisible();
+    const { host } = header.element().getRootNode() as ShadowRoot;
+    return page.elementLocator(host).getByRole("button", { name: /^(Expand|Collapse) diff$/ });
+  };
+  const toggle = await diffToggle("early-0.ts");
+  await expect.element(toggle).toHaveAttribute("aria-expanded", "false");
+  await toggle.click();
+  await expect.element(toggle).toHaveAttribute("aria-expanded", "true");
+
+  await act(() => fixture.registry.set(firstDiffData, patchFor(true)));
+  await screen.rerender(backgroundTab(1));
+
+  await expect.element(screen.getByText("4 files", { exact: true })).toBeVisible();
+  await expect.element(await diffToggle("early-0.ts")).toHaveAttribute("aria-expanded", "true");
+});
+
 // Two short pages of a source and a test file each; the next page loads only through the file tree.
 async function renderShortPages(stack: AsyncDisposableStack) {
   const fixture = stack.use(
