@@ -814,6 +814,16 @@ function ScheduledTaskRowsSkeleton() {
   );
 }
 
+function useConfirmScheduledTaskDelete() {
+  const gt = useGT();
+  return async (title: string) => {
+    const message = `${gt('Delete "{title}"?', { title })}\n${gt("This cannot be undone.")}`;
+    return (
+      (await requestConfirmDialog(message, { variant: "destructive" })) ?? window.confirm(message)
+    );
+  };
+}
+
 function ScheduledTaskRow({
   environmentId,
   task,
@@ -844,15 +854,10 @@ function ScheduledTaskRow({
   const remove = useAtomCommand(serverEnvironment.deleteScheduledTask, {
     label: "scheduled task delete",
   });
+  const confirmDelete = useConfirmScheduledTaskDelete();
   const act = async (action: "toggle" | "run" | "delete") => {
     if (busy || !readEnvironmentScope(environmentId, AuthOrchestrationOperateScope)) return;
-    if (action === "delete") {
-      const message = `${gt('Delete "{title}"?', { title: task.title })}\n${gt("This cannot be undone.")}`;
-      const confirmed =
-        (await requestConfirmDialog(message, { variant: "destructive" })) ??
-        window.confirm(message);
-      if (!confirmed) return;
-    }
+    if (action === "delete" && !(await confirmDelete(task.title))) return;
     setBusy(true);
     const result =
       action === "toggle"
@@ -1546,6 +1551,10 @@ function ScheduledTaskEditorForm({
   const upsertTask = useAtomCommand(serverEnvironment.upsertScheduledTask, {
     label: "scheduled task upsert",
   });
+  const removeTask = useAtomCommand(serverEnvironment.deleteScheduledTask, {
+    label: "scheduled task delete",
+  });
+  const confirmDelete = useConfirmScheduledTaskDelete();
   const webhookDenial = managedCapabilityDenial(
     useManagedPolicy(environmentId),
     "webhookTasks",
@@ -1666,6 +1675,35 @@ function ScheduledTaskEditorForm({
           error instanceof Error ? (thrownErrorMessage(error, m) ?? error.message) : String(error),
       }),
     );
+  };
+
+  const deleteTask = async () => {
+    if (
+      !liveTask ||
+      !connected ||
+      !readEnvironmentScope(environmentId, AuthOrchestrationOperateScope) ||
+      submissionPending.current
+    )
+      return;
+    submissionPending.current = true;
+    if (
+      !(await confirmDelete(liveTask.title)) ||
+      !readEnvironmentScope(environmentId, AuthOrchestrationOperateScope)
+    ) {
+      submissionPending.current = false;
+      return;
+    }
+    setSaving(true);
+    const result = await removeTask({ environmentId, input: { id: liveTask.id } });
+    setSaving(false);
+    if (result._tag === "Failure") {
+      submissionPending.current = false;
+      if (!isAtomCommandInterrupted(result)) {
+        reportFailure(gt("Could not update scheduled task"), squashAtomCommandFailure(result));
+      }
+      return;
+    }
+    onClose();
   };
 
   const submit = async () => {
@@ -2528,6 +2566,18 @@ function ScheduledTaskEditorForm({
       </DialogPanel>
 
       <DialogFooter>
+        {task && (
+          <Button
+            className="sm:mr-auto"
+            variant="destructive-outline"
+            size="sm"
+            disabled={!canOperate || !connected || saving || !liveTask}
+            onClick={() => void deleteTask()}
+          >
+            <Trash2Icon />
+            <T context="verb, delete the scheduled task">Delete</T>
+          </Button>
+        )}
         <DialogClose render={<Button variant="outline" size="sm" disabled={saving} />}>
           <T>Cancel</T>
         </DialogClose>
