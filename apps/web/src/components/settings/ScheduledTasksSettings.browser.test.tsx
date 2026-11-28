@@ -1,5 +1,4 @@
 import { RegistryContext } from "@effect/atom-react";
-import * as Effect from "effect/Effect";
 import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
 import {
   DEFAULT_UNIFIED_SETTINGS,
@@ -96,7 +95,7 @@ function setup(saved: ScheduledTask = task) {
   initializeI18n(() => {});
   state.connected = true;
   state.tasksLoaded = true;
-  state.remove.mockReset().mockReturnValue(Effect.succeed({ id: task.id }));
+  state.remove.mockReset().mockReturnValue(AsyncResult.success({ id: task.id }));
   state.tasks = [saved];
   taskLists.clear();
   state.secondary = false;
@@ -445,6 +444,33 @@ describe("ScheduledTasksSettings", () => {
         input: { id: task.id },
       }),
     );
+  });
+
+  it("keeps the edit draft on cancel and closes after deleting from the editor", async () => {
+    setup();
+    await using _screen = await render(
+      <>
+        <ScheduledTasksSettings taskId={task.id} />
+        <ConfirmDialogHost />
+      </>,
+    );
+    const editor = page.getByRole("dialog", { name: "Edit task" });
+    const remove = editor.getByRole("button", { name: "Delete", exact: true });
+    const name = editor.getByRole("textbox", { name: "Name" });
+    const confirmation = page.getByRole("alertdialog");
+
+    await userEvent.fill(name, "Unsaved name");
+    await userEvent.click(remove);
+    await expect
+      .element(confirmation.getByRole("heading"))
+      .toHaveTextContent('Delete "Review issues"?');
+    await userEvent.click(confirmation.getByRole("button", { name: "Cancel", exact: true }));
+    await expect.element(name).toHaveValue("Unsaved name");
+    expect(state.remove).not.toHaveBeenCalled();
+
+    await userEvent.click(remove);
+    await userEvent.click(confirmation.getByRole("button", { name: "Confirm", exact: true }));
+    await expect.element(editor).not.toBeInTheDocument();
   });
 
   it.each([false, true])(
