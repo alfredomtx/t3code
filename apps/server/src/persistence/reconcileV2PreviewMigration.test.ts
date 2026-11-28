@@ -42,6 +42,8 @@ it.effect("appends upstream migrations after published Personal migration 108", 
       [118, "WorkflowMailSender"],
       [119, "WorkflowPools"],
       [120, "WorkflowRunSubject"],
+      [121, "GuardDeferredSlashCommandIndex"],
+      [122, "GuardMessageSearchTriggers"],
     ]);
     assert.deepStrictEqual(yield* runMigrations(), []);
   }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
@@ -121,6 +123,8 @@ describe("V2 preview upgrade", () => {
         [118, "WorkflowMailSender"],
         [119, "WorkflowPools"],
         [120, "WorkflowRunSubject"],
+        [121, "GuardDeferredSlashCommandIndex"],
+        [122, "GuardMessageSearchTriggers"],
       ]);
       assert.deepStrictEqual(yield* runMigrations(), []);
       assert.deepStrictEqual(yield* sql`SELECT * FROM orchestration_v2_legacy_imports`, imports);
@@ -264,6 +268,8 @@ describe("V2 preview upgrade", () => {
         [118, "WorkflowMailSender"],
         [119, "WorkflowPools"],
         [120, "WorkflowRunSubject"],
+        [121, "GuardDeferredSlashCommandIndex"],
+        [122, "GuardMessageSearchTriggers"],
       ]);
     }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
   );

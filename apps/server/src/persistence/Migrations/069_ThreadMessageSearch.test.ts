@@ -175,10 +175,16 @@ it.effect.each(["message", "thread"])(
             ('corrupt-user', 'thread-1', 'user', 0, ${timestamp}, ${timestamp}, '{not json')
         `;
       }
-      yield* runMigrations({ toMigrationInclusive: 100 });
-      // Migration 101's index still stops on a damaged user message, a separate fix.
-      yield* sql`DELETE FROM orchestration_v2_projection_messages WHERE message_id = 'corrupt-user'`;
       yield* runMigrations();
+      if (corrupt === "message") {
+        assert.deepEqual(
+          yield* sql`
+            SELECT payload_json FROM orchestration_v2_projection_messages
+            WHERE message_id = 'corrupt-user'
+          `,
+          [{ payload_json: "{not json" }],
+        );
+      }
       const indexed = () =>
         sql<{ readonly messageId: string }>`
           SELECT messages.message_id AS "messageId"

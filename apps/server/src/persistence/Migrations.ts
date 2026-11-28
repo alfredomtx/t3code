@@ -134,6 +134,8 @@ import Migration0117 from "./Migrations/117_ForkHistoryMembership.ts";
 import Migration0118 from "./Migrations/118_WorkflowMailSender.ts";
 import Migration0119 from "./Migrations/119_WorkflowPools.ts";
 import Migration0120 from "./Migrations/120_WorkflowRunSubject.ts";
+import Migration0121 from "./Migrations/121_GuardDeferredSlashCommandIndex.ts";
+import Migration0122 from "./Migrations/122_GuardMessageSearchTriggers.ts";
 
 const migrationEntries = [
   [1, "OrchestrationEvents", Migration0001],
@@ -257,6 +259,8 @@ const migrationEntries = [
   [118, "WorkflowMailSender", Migration0118],
   [119, "WorkflowPools", Migration0119],
   [120, "WorkflowRunSubject", Migration0120],
+  [121, "GuardDeferredSlashCommandIndex", Migration0121],
+  [122, "GuardMessageSearchTriggers", Migration0122],
 ] as const;
 
 export const migrationManifest = migrationEntries.map(([id, name]) => [id, name] as const);
