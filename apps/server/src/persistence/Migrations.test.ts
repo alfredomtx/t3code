@@ -73,7 +73,7 @@ const v2TableCount = Effect.gen(function* () {
 });
 
 describe("runMigrations", () => {
-  it.effect.each([86, 97, 101, 112])(
+  it.effect.each([86, 97, 101, 112, 122])(
     "upgrades published Personal history through %s without reusing its ids",
     (head) =>
       Effect.gen(function* () {
@@ -148,6 +148,35 @@ describe("runMigrations", () => {
         0,
       );
       assert.lengthOf(yield* sql`SELECT pinned_at, archived_at FROM projection_projects`, 0);
+    }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
+  );
+
+  it.effect("replays official peer reachability cleanup after the Personal index repairs", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      yield* runMigrations({ toMigrationInclusive: 120 });
+      yield* sql`ALTER TABLE scheduled_tasks DROP COLUMN bound_model_selection_mode`;
+      yield* sql`DELETE FROM effect_sql_migrations WHERE migration_id = 74`;
+      yield* sql`UPDATE effect_sql_migrations SET migration_id = migration_id - 1 WHERE migration_id > 74`;
+      yield* sql`INSERT INTO effect_sql_migrations (migration_id, name) VALUES (120, 'PeerLinkReachabilityErrors')`;
+      yield* sql`INSERT INTO effect_sql_migrations (migration_id, name) VALUES (121, 'GuardDeferredSlashCommandIndex')`;
+      const mixed = yield* history;
+      assert.isTrue(Exit.isFailure(yield* Effect.exit(runMigrations())));
+      assert.deepStrictEqual(yield* history, mixed);
+      yield* sql`DELETE FROM effect_sql_migrations WHERE migration_id IN (119, 121)`;
+      const incomplete = yield* history;
+      assert.isTrue(Exit.isFailure(yield* Effect.exit(runMigrations())));
+      assert.deepStrictEqual(yield* history, incomplete);
+      yield* sql`INSERT INTO effect_sql_migrations (migration_id, name) VALUES (119, 'WorkflowRunSubject')`;
+
+      assert.deepStrictEqual(yield* runMigrations(), [
+        [74, "ScheduledTaskModelSelectionMode"],
+        [121, "GuardDeferredSlashCommandIndex"],
+        [122, "GuardMessageSearchTriggers"],
+        [123, "PeerLinkReachabilityErrors"],
+      ]);
+      assert.deepStrictEqual(yield* history, migrationManifest);
+      assert.deepStrictEqual(yield* runMigrations(), []);
     }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
   );
 

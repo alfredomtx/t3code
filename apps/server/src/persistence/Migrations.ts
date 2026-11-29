@@ -136,6 +136,7 @@ import Migration0119 from "./Migrations/119_WorkflowPools.ts";
 import Migration0120 from "./Migrations/120_WorkflowRunSubject.ts";
 import Migration0121 from "./Migrations/121_GuardDeferredSlashCommandIndex.ts";
 import Migration0122 from "./Migrations/122_GuardMessageSearchTriggers.ts";
+import Migration0123 from "./Migrations/123_PeerLinkReachabilityErrors.ts";
 
 const migrationEntries = [
   [1, "OrchestrationEvents", Migration0001],
@@ -261,6 +262,7 @@ const migrationEntries = [
   [120, "WorkflowRunSubject", Migration0120],
   [121, "GuardDeferredSlashCommandIndex", Migration0121],
   [122, "GuardMessageSearchTriggers", Migration0122],
+  [123, "PeerLinkReachabilityErrors", Migration0123],
 ] as const;
 
 export const migrationManifest = migrationEntries.map(([id, name]) => [id, name] as const);
@@ -275,6 +277,9 @@ const makeMigrationLoader = (throughId?: number) =>
   );
 
 const FIRST_V2_MIGRATION_ID = 55;
+
+const isOfficialPeerReachabilityMigration = (id: number, name: string) =>
+  id === 120 && name === "PeerLinkReachabilityErrors";
 
 // Published Personal ids remain stable; official builds omitted the task model policy at 74.
 export function planMigrationHistory(
@@ -304,13 +309,24 @@ export function planMigrationHistory(
     ) &&
     recorded
       .filter(([id]) => id >= 74)
-      .every(([id, name]) =>
-        migrationManifest.some(
-          ([personalId, personalName]) => personalId === id + 1 && personalName === name,
-        ),
+      .every(
+        ([id, name]) =>
+          (isOfficialPeerReachabilityMigration(id, name) &&
+            recorded.some(
+              ([previousId, previousName]) =>
+                previousId === 119 && previousName === "WorkflowRunSubject",
+            )) ||
+          (id < 120 &&
+            migrationManifest.some(
+              ([personalId, personalName]) => personalId === id + 1 && personalName === name,
+            )),
       );
   const normalized = recorded
-    .filter(([id]) => !legacyPersonalIds.includes(id))
+    .filter(
+      ([id, name]) =>
+        !legacyPersonalIds.includes(id) &&
+        !(officialTail && isOfficialPeerReachabilityMigration(id, name)),
+    )
     .map(([id, name]) => [officialTail && id >= 74 ? id + 1 : id, name] as const);
   if (officialTail) normalized.push([74, "ScheduledTaskModelSelectionMode"]);
   const latestRecordedId = Math.max(0, ...normalized.map(([id]) => id));
@@ -354,8 +370,11 @@ const reconcileMigrationHistory = Effect.fn("reconcileMigrationHistory")(functio
   }
   if (!plan.officialTail) return [];
   yield* Migration0074;
+  // Replay the idempotent cleanup at 123, after the Personal-only repairs at 121 and 122.
+  yield* sql`DELETE FROM effect_sql_migrations WHERE migration_id = 120 AND name = 'PeerLinkReachabilityErrors'`;
   for (const row of recorded.toSorted((a, b) => b.migration_id - a.migration_id)) {
-    if (row.migration_id < 74) continue;
+    if (row.migration_id < 74 || isOfficialPeerReachabilityMigration(row.migration_id, row.name))
+      continue;
     yield* sql`UPDATE effect_sql_migrations SET migration_id = ${row.migration_id + 1} WHERE migration_id = ${row.migration_id}`;
   }
   yield* sql`INSERT INTO effect_sql_migrations (migration_id, name) VALUES (74, 'ScheduledTaskModelSelectionMode')`;

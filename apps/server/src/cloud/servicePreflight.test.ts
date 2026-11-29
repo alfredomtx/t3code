@@ -80,9 +80,13 @@ it.layer(NodeServices.layer)("service preflight database", (it) => {
 
       db.exec("DELETE FROM effect_sql_migrations WHERE migration_id >= 74");
       for (const [id, name] of migrationManifest) {
-        if (id >= 75) insert.run(id - 1, name);
+        if (id >= 75 && id <= 120) insert.run(id - 1, name);
       }
       expect(preflight().status).toBe("ready");
+      insert.run(120, "PeerLinkReachabilityErrors");
+      expect(preflight().status).toBe("ready");
+      insert.run(121, "GuardDeferredSlashCommandIndex");
+      expect(preflight().status).toBe("blocked");
       db.exec("DELETE FROM effect_sql_migrations WHERE migration_id >= 74");
       for (const [id, name] of migrationManifest) {
         if (id >= 74) insert.run(id, name);

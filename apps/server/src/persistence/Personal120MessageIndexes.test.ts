@@ -9,6 +9,8 @@ import { DEFERRED_COMMAND_MESSAGE_CONDITION } from "../orchestration-v2/deferred
 import { runMigrations } from "./Migrations.ts";
 import legacy from "./testkit/fixtures/personal120-message-indexes.json" with { type: "json" };
 
+const runThroughIndexRepairs = () => runMigrations({ toMigrationInclusive: 122 });
+
 const memory = NodeSqliteClient.layer({ filename: ":memory:" });
 const repairs = [
   [121, "GuardDeferredSlashCommandIndex"],
@@ -134,14 +136,14 @@ it.effect(
       assert.deepEqual(yield* searchMatches(sql, '"needle"'), ["citation", "plain"]);
       yield* sql`INSERT INTO orchestration_v2_message_search (rowid, text) VALUES (-1, 'stale sentinel')`;
 
-      const applied = yield* runMigrations();
+      const applied = yield* runThroughIndexRepairs();
       yield* insertMessage(sql, "bad-insert", malformed);
       yield* sql`DELETE FROM orchestration_v2_projection_messages WHERE message_id = 'bad-insert'`;
       assert.deepEqual(applied, repairs);
       assert.deepEqual((yield* ledger(sql)).slice(0, before.length), before);
       const fresh = yield* Effect.gen(function* () {
         const freshSql = yield* SqlClient.SqlClient;
-        yield* runMigrations();
+        yield* runThroughIndexRepairs();
         yield* seedSearch(freshSql, false);
         return {
           schema: yield* messageIndexSchema(freshSql),
@@ -180,7 +182,7 @@ it.effect(
       const finalMatches = ["citation", "damaged-message", "new-in-damaged-thread"];
       assert.deepEqual(yield* searchMatches(sql, '"needle"'), finalMatches);
       const after = yield* ledger(sql);
-      assert.deepEqual(yield* runMigrations(), []);
+      assert.deepEqual(yield* runThroughIndexRepairs(), []);
       assert.deepEqual(yield* ledger(sql), after);
       assert.deepEqual(yield* searchMatches(sql, '"needle"'), finalMatches);
     }).pipe(Effect.provide(memory)),
@@ -202,7 +204,7 @@ it.effect("repairs Personal 120 slash command lookups even when optional FTS is 
     assert.isTrue(Exit.isFailure(oldInsert));
     assert.include(String(oldInsert), "malformed JSON");
 
-    const applied = yield* runMigrations();
+    const applied = yield* runThroughIndexRepairs();
     yield* insertMessage(sql, "bad-user", malformed, user);
     yield* sql`
       UPDATE orchestration_v2_projection_messages SET payload_json = ${malformed}
@@ -234,7 +236,7 @@ it.effect("repairs Personal 120 slash command lookups even when optional FTS is 
       { payload_json: payload("\u00a0/compact") },
     ]);
     yield* sql`DELETE FROM orchestration_v2_projection_messages WHERE message_id = 'bad-user'`;
-    assert.deepEqual(yield* runMigrations(), []);
+    assert.deepEqual(yield* runThroughIndexRepairs(), []);
   }).pipe(Effect.provide(memory)),
 );
 
@@ -249,7 +251,7 @@ it.effect("rolls back a partial search trigger replacement and retries only migr
       ({ name }) => name !== deferredIndex,
     );
 
-    const exit = yield* Effect.exit(runMigrations());
+    const exit = yield* Effect.exit(runThroughIndexRepairs());
     assert.isTrue(Exit.isFailure(exit));
     assert.include(String(exit), "no such trigger: orchestration_v2_message_search_update");
     assert.deepEqual(
@@ -265,8 +267,8 @@ it.effect("rolls back a partial search trigger replacement and retries only migr
     );
 
     yield* sql.unsafe(legacy.searchUpdate);
-    assert.deepEqual(yield* runMigrations(), [repairs[1]]);
+    assert.deepEqual(yield* runThroughIndexRepairs(), [repairs[1]]);
     assert.deepEqual(yield* searchMatches(sql, '"needle"'), ["plain"]);
-    assert.deepEqual(yield* runMigrations(), []);
+    assert.deepEqual(yield* runThroughIndexRepairs(), []);
   }).pipe(Effect.provide(memory)),
 );

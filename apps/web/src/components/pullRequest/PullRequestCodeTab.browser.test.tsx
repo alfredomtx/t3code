@@ -138,7 +138,11 @@ import { createWorkspaceFocusController, workspaceAreaProps } from "~/lib/worksp
 import { act, render, stubGlobal } from "../../../test/render";
 import PullRequestCodeTab from "./PullRequestCodeTab";
 import { ToastProvider } from "../ui/toast";
-import { __setClientSettingsForTests, getClientSettings } from "~/hooks/useSettings";
+import {
+  __setClientSettingsForTests,
+  getClientSettings,
+  persistClientSettingsPatch,
+} from "~/hooks/useSettings";
 
 const detail: PullRequestDetailView = {
   provider: SourceControlProviderKind.make("github"),
@@ -1388,4 +1392,51 @@ it("hands panel focus from the loading diff to the diff once the diff workers st
   await vi.waitFor(() =>
     expect(document.activeElement).toBe(container.querySelector(".diff-render-surface")),
   );
+});
+
+it("follows whitespace setting changes until the tab toggle overrides it", async () => {
+  using fixture = setup(null, { patch: { ...firstPage, patch: filePatch("a.ts", "  before()") } });
+  __setClientSettingsForTests({
+    ...DEFAULT_CLIENT_SETTINGS,
+    diffFilesCollapsed: false,
+    diffIgnoreWhitespace: true,
+  });
+  using _preferences = {
+    [Symbol.dispose]() {
+      __setClientSettingsForTests(DEFAULT_CLIENT_SETTINGS);
+    },
+  };
+  const setIgnoreWhitespace = (diffIgnoreWhitespace: boolean) =>
+    act(() => persistClientSettingsPatch({ diffIgnoreWhitespace }, async () => {}));
+  const container = document.createElement("div");
+  container.className = "h-[700px] w-[900px]";
+  await using screen = await render(fixture.tab(0), { container });
+  const changedLines = () =>
+    container
+      .querySelector("diffs-container")
+      ?.shadowRoot?.querySelectorAll('[data-line][data-line-type="change-addition"]').length ?? 0;
+
+  await expect
+    .element(screen.getByRole("button", { name: "Show whitespace changes" }))
+    .toBeVisible();
+  expect(changedLines()).toBe(0);
+
+  await setIgnoreWhitespace(false);
+  await expect
+    .element(screen.getByRole("button", { name: "Hide whitespace changes" }))
+    .toBeVisible();
+  await vi.waitFor(() => expect(changedLines()).toBe(1));
+
+  await screen.getByRole("button", { name: "Hide whitespace changes" }).click();
+  await expect
+    .element(screen.getByRole("button", { name: "Show whitespace changes" }))
+    .toBeVisible();
+  await vi.waitFor(() => expect(changedLines()).toBe(0));
+
+  await setIgnoreWhitespace(true);
+  await setIgnoreWhitespace(false);
+  await expect
+    .element(screen.getByRole("button", { name: "Show whitespace changes" }))
+    .toBeVisible();
+  expect(changedLines()).toBe(0);
 });
