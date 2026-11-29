@@ -553,7 +553,7 @@ it("keeps an unsaved new keybinding open when another row's shortcut is saved", 
       (rowSave as HTMLButtonElement).click();
       await vi.waitFor(() =>
         expect(mutate).toHaveBeenLastCalledWith({
-          environmentId: "env",
+          environmentId: "source",
           input: expect.objectContaining({ command: "sidebar.toggle" }),
         }),
       );
