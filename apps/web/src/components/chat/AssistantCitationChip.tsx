@@ -214,10 +214,6 @@ export function AssistantCitationChip({
   useEffect(() => {
     if (!commentOpen) draftCommentRef.current = null;
   }, [commentOpen]);
-  const cancelComment = (restoreFocus: boolean) => {
-    commentEditor?.onCancel?.({ restoreFocus });
-    commentEditor?.onOpenChange(false);
-  };
   const settleDraft = (reason: string): boolean => {
     const dismissal = resolveAssistantCitationCommentDismissal({
       reason,
@@ -235,7 +231,12 @@ export function AssistantCitationChip({
         draftCommentRef.current = comment;
         if (settleDraft(reason)) commentEditor?.onOpenChange(false);
       });
-    return !finishing && settleDraft(reason);
+    if (finishing) return false;
+    if (reason === "outside-press" && commentEditor?.onCancel) {
+      commentEditor.onCancel({ restoreFocus: false });
+      return true;
+    }
+    return settleDraft(reason);
   };
   // The timeline virtualizes rows, so a vanished source is routine; the user may still be typing.
   const onSourceUnavailable = useEffectEvent(() => {
@@ -294,10 +295,6 @@ export function AssistantCitationChip({
         <Popover
           open={commentEditor.open && !voiceSetupOpen}
           onOpenChange={(open, eventDetails) => {
-            if (!open && eventDetails.reason === "outside-press" && commentEditor.onCancel) {
-              cancelComment(false);
-              return;
-            }
             if (!open && !settleDraftOnClose(eventDetails.reason)) {
               eventDetails.cancel();
               return;
@@ -376,7 +373,10 @@ export function AssistantCitationChip({
                       },
                     }
                   : {})}
-                onCancel={() => cancelComment(true)}
+                onCancel={() => {
+                  commentEditor.onCancel?.({ restoreFocus: true });
+                  commentEditor.onOpenChange(false);
+                }}
               />
             </PopoverPopup>
           ) : null}
