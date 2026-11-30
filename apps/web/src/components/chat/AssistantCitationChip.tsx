@@ -232,7 +232,8 @@ export function AssistantCitationChip({
         if (settleDraft(reason)) commentEditor?.onOpenChange(false);
       });
     if (finishing) return false;
-    if (reason === "outside-press" && commentEditor?.onCancel) {
+    // A focusable outside target can dismiss the popover before the click completes.
+    if ((reason === "outside-press" || reason === "focus-out") && commentEditor?.onCancel) {
       commentEditor.onCancel({ restoreFocus: false });
       return true;
     }

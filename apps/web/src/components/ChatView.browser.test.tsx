@@ -1511,6 +1511,42 @@ it("a new thread on a branch with changes opens them from thread details", async
   await expect.element(page.getByText("Loading changes...")).toBeVisible();
 });
 
+it.each(["", "an unsaved note"])(
+  "discards a newly selected assistant quote after clicking away with draft %j",
+  async (note) => {
+    const thread = threadWithHistory(
+      note ? "citation-click-away-typed" : "citation-click-away-blank",
+      1,
+    );
+    using _environment = installFakeEnvironment([thread], { acceptCommands: true });
+    __setClientSettingsForTests({
+      ...DEFAULT_CLIENT_SETTINGS,
+      onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+    });
+    const router = getRouter(
+      createMemoryHistory({ initialEntries: [`/${ENVIRONMENT_ID}/${thread.id}`] }),
+    );
+    await router.load();
+    await using _app = await render(<AppRoot router={router} />, { router: false });
+    const reply = page.getByText(`Answer 0 for ${thread.id}.`, { exact: true });
+    await expect.element(reply).toBeVisible();
+    await userEvent.tripleClick(reply);
+    const comment = page.getByLabelText("Comment on selected text");
+    await expect.element(comment).toHaveFocus();
+    if (note) await userEvent.keyboard(note);
+
+    await page.getByTestId("composer-editor").click();
+
+    await expect.element(comment).not.toBeInTheDocument();
+    await expect
+      .element(
+        page.getByRole("button", { name: /(?:Add|Edit) (?:comment to citation|citation comment)/ }),
+      )
+      .not.toBeInTheDocument();
+    expect(dispatchedCommands()).toEqual([]);
+  },
+);
+
 async function renderRunningThread(name: string) {
   const thread = threadWithHistory(name, 1);
   const environment = installFakeEnvironment([thread], { acceptCommands: true });
