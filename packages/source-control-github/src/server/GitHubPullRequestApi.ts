@@ -31,6 +31,7 @@ import {
   type PullRequestReferenceCandidate,
   type PullRequestComment,
   type PullRequestCommit,
+  type PullRequestGrowth,
   type PullRequestFileViewed,
   type PullRequestInvolvement,
   type PullRequestListFilters,
@@ -51,6 +52,7 @@ import {
 
 import * as GitHubAppAccess from "./GitHubAppAccess.ts";
 import * as GitHubRest from "./GitHubRest.ts";
+import { readGitHubPullRequestGrowth } from "./gitHubPullRequestGrowth.ts";
 import * as GitHubPullRequestEvents from "./gitHubPullRequestEvents.ts";
 import * as GitHubRequestPolicy from "./GitHubRequestPolicy.ts";
 import * as GitHubGraphQlClient from "./gitHubGraphQlClient.ts";
@@ -636,6 +638,13 @@ export class GitHubPullRequestApi extends Context.Service<
       readonly commit?: string | undefined;
       readonly path?: string | undefined;
     }) => Effect.Effect<GitHubPullRequestDiffSlice, GitHubPullRequestApiError>;
+
+    readonly getPullRequestGrowth: (input: {
+      readonly repository: string;
+      readonly host: string;
+      readonly number: number;
+      readonly commitOids: ReadonlyArray<string>;
+    }) => Effect.Effect<PullRequestGrowth, GitHubPullRequestApiError>;
 
     readonly getPullRequestDiffFileContents: (input: {
       readonly cwd: string;
@@ -2354,6 +2363,14 @@ export const make = Effect.gen(function* () {
         } satisfies GitHubPullRequestActivity;
       },
     ),
+
+    getPullRequestGrowth: Effect.fn("GitHubPullRequestApi.getPullRequestGrowth")((input) => {
+      const { owner, name } = parseRepositorySelector(input.repository);
+      return readGitHubPullRequestGrowth(api.rest, {
+        ...input,
+        repositoryPath: `${owner}/${name}`,
+      });
+    }),
 
     getPullRequestDiff: Effect.fn("GitHubPullRequestApi.getPullRequestDiff")(function (input) {
       const filesPage = (page: number) =>

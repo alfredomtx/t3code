@@ -130,6 +130,7 @@ import { openOnHostLabel } from "./pullRequestLinkContextMenu";
 import { PullRequestMarkdownContext } from "./PullRequestMarkdown";
 import { pullRequestMarkdownExtensions } from "./pullRequestMarkdown.logic";
 import { PullRequestComposer } from "./PullRequestComposer";
+import { PullRequestGrowthCard } from "./PullRequestGrowthCard";
 import { PullRequestSummaryTab } from "./PullRequestSummaryTab";
 import { PullRequestTimelineTab } from "./PullRequestTimelineTab";
 import {
@@ -498,6 +499,18 @@ export function PullRequestDetailPanel({
     (value !== "guide" || reviewGuidesEnabled);
   // An unavailable tab falls back without overwriting the saved selection.
   const tab = isTabAvailable(requestedTab) ? requestedTab : "summary";
+  const growthInput =
+    detail?.capabilities.diffGrowth === true &&
+    detail.headSha !== undefined &&
+    detail.commits.length > 1 &&
+    detail.commits.at(-1)?.oid === detail.headSha
+      ? { ...reference, headSha: detail.headSha }
+      : null;
+  const growthQuery = useEnvironmentQuery(
+    growthInput && (tab === "summary" || tab === "code")
+      ? pullRequestEnvironment.growth({ environmentId, input: growthInput })
+      : null,
+  );
   const usesLocalTab = !tabOnPage && selectedTab === undefined;
   const notifyTabChange = (next: PullRequestDetailTab) => {
     if (tabOnPage) useGuideRunStore.getState().showPageDetailTab(guideKey, next);
@@ -2234,6 +2247,16 @@ export function PullRequestDetailPanel({
                   {...(attachTarget === null ? {} : { onAddToChat: addCommentToChatStable })}
                   onRefresh={refreshDetail}
                   onRefreshChecks={refreshFromHostStable}
+                  growth={
+                    growthInput ? (
+                      <PullRequestGrowthCard
+                        key={pullRequestKey}
+                        points={growthQuery.data?.points}
+                        pending={growthQuery.isPending}
+                        onOpenCommit={openCommit}
+                      />
+                    ) : null
+                  }
                 />
               </div>
             ) : null}
@@ -2328,6 +2351,7 @@ export function PullRequestDetailPanel({
                     reference={reference}
                     detail={detail}
                     selectedCommitOid={selectedCodeCommitOid}
+                    growthPoints={growthQuery.data?.points}
                     onSelectedCommitChange={selectCodeCommit}
                     pendingFinding={handoff}
                     fixFindingLabel={handoffLabels.fixFinding}

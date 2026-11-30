@@ -28,6 +28,7 @@ import type { CodeViewHandle, CodeViewAnnotationArgs, CodeViewDiffItem } from "@
 import type {
   EnvironmentId,
   PullRequestDetailView,
+  PullRequestGrowthPoint,
   PullRequestDiffSide,
   PullRequestDiffResult,
   PullRequestOmittedFileStat,
@@ -462,6 +463,7 @@ function PullRequestCodeTab({
   reference,
   detail,
   selectedCommitOid,
+  growthPoints,
   onSelectedCommitChange,
   pendingFinding,
   fixFindingLabel: requestedFixFindingLabel,
@@ -483,6 +485,7 @@ function PullRequestCodeTab({
   reference: PullRequestRef;
   detail: PullRequestDetailView;
   selectedCommitOid: string | null;
+  growthPoints?: ReadonlyArray<PullRequestGrowthPoint> | undefined;
   onSelectedCommitChange: (oid: string | null) => void;
   pendingFinding?: string | null;
   fixFindingLabel?: string;
@@ -557,6 +560,15 @@ function PullRequestCodeTab({
 
   const referenceKey = pullRequestReviewKey(reference);
   // A force-push can remove the selected commit. Fall back to the full pull request diff.
+  const growthByCommit = new Map(
+    growthPoints?.map((point, index) => [
+      point.oid,
+      {
+        total: point.changedFiles,
+        delta: point.changedFiles - (growthPoints[index - 1]?.changedFiles ?? 0),
+      },
+    ]),
+  );
   const selectedCommit = detail.commits.find((entry) => entry.oid === selectedCommitOid);
   const commit = selectedCommit?.oid ?? null;
   const reviewScope = [environmentId, referenceKey, commit];
@@ -1769,19 +1781,32 @@ function PullRequestCodeTab({
                     <T>All commits</T>
                   </span>
                 </DropdownMenuRadioItem>
-                {orderedCommits.slice(0, visibleCommitCount).map((entry) => (
-                  <DropdownMenuRadioItem key={entry.oid} value={entry.oid} closeOnClick>
-                    <span className="flex items-center gap-2">
-                      <SharedTooltipTrigger
-                        render={<span className="min-w-0 truncate">{entry.messageHeadline}</span>}
-                        label={entry.messageHeadline}
-                      />
-                      <span className="ml-auto shrink-0 font-mono text-xs text-muted-foreground">
-                        {entry.oid.slice(0, 7)}
+                {orderedCommits.slice(0, visibleCommitCount).map((entry) => {
+                  const growth = growthByCommit.get(entry.oid);
+                  return (
+                    <DropdownMenuRadioItem key={entry.oid} value={entry.oid} closeOnClick>
+                      <span className="flex items-center gap-2">
+                        <SharedTooltipTrigger
+                          render={<span className="min-w-0 truncate">{entry.messageHeadline}</span>}
+                          label={entry.messageHeadline}
+                        />
+                        <span className="ml-auto flex shrink-0 items-center gap-2 font-mono text-xs text-muted-foreground">
+                          {growth ? (
+                            <span className="tabular-nums">
+                              {gt("{files} total · {delta}", {
+                                files: growth.total.toLocaleString(),
+                                delta: growth.delta.toLocaleString(undefined, {
+                                  signDisplay: "always",
+                                }),
+                              })}
+                            </span>
+                          ) : null}
+                          {entry.oid.slice(0, 7)}
+                        </span>
                       </span>
-                    </span>
-                  </DropdownMenuRadioItem>
-                ))}
+                    </DropdownMenuRadioItem>
+                  );
+                })}
               </DropdownMenuRadioGroup>
               {orderedCommits.length > visibleCommitCount ? (
                 <DropdownMenuItem

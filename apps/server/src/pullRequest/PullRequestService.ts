@@ -33,6 +33,8 @@ import {
   type PullRequestDiffFileContentsResult,
   type PullRequestDiffStat,
   type PullRequestDiffInput,
+  type PullRequestGrowth,
+  type PullRequestGrowthInput,
   type PullRequestChangeBreakdown,
   type PullRequestFilesViewedResult,
   type PullRequestDiffResult,
@@ -277,6 +279,9 @@ export class PullRequestService extends Context.Service<
     readonly setFilesViewed: (
       input: PullRequestSetFilesViewedInput,
     ) => Effect.Effect<void, PullRequestError>;
+    readonly growth: (
+      input: PullRequestGrowthInput,
+    ) => Effect.Effect<PullRequestGrowth, PullRequestError>;
     readonly changeBreakdown: (
       input: PullRequestRef,
     ) => Effect.Effect<PullRequestChangeBreakdown, PullRequestError>;
@@ -629,6 +634,9 @@ function withRateLimitBackoff(
     ...(api.getDiffFilePaths === undefined
       ? {}
       : { getDiffFilePaths: wrap("getDiffFilePaths", api.getDiffFilePaths) }),
+    ...(api.getDiffGrowth === undefined
+      ? {}
+      : { getDiffGrowth: wrap("getDiffGrowth", api.getDiffGrowth) }),
     ...(api.getDiffFileContents === undefined
       ? {}
       : { getDiffFileContents: wrap("getDiffFileContents", api.getDiffFileContents) }),
@@ -3697,6 +3705,23 @@ export const make = Effect.gen(function* () {
     return Cache.get(activityCache, key);
   };
 
+  const growth: PullRequestService["Service"]["growth"] = Effect.fn("PullRequestService.growth")(
+    function* (input) {
+      const project = yield* requireProject(input);
+      const read = project.api.getDiffGrowth;
+      if (read === undefined) return { points: [] };
+      const { commits } = yield* activity(input);
+      if (commits.at(-1)?.oid !== input.headSha) return { points: [] };
+      return yield* read({
+        cwd: project.project.workspaceRoot,
+        repository: project.repository,
+        host: project.host,
+        number: input.number,
+        commitOids: commits.map(({ oid }) => oid),
+      }).pipe(Effect.mapError(toPullRequestError("growth")));
+    },
+  );
+
   const diffCache = yield* Cache.makeWith(
     (key: string) => {
       const [reference, cursor, commit, , path] = JSON.parse(key) as [
@@ -4332,6 +4357,7 @@ export const make = Effect.gen(function* () {
     diffFileContents,
     filesViewed: credentialCached(filesViewed),
     setFilesViewed,
+    growth: credentialCached(growth),
     changeBreakdown: credentialCached((input) =>
       Cache.get(changeBreakdownCache, refCacheKey(input)),
     ),

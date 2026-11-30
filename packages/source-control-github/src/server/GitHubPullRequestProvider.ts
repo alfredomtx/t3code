@@ -50,6 +50,7 @@ function withViewerRequested<T extends { readonly reviewRequestLogins: ReadonlyA
 
 const CAPABILITIES: PullRequestCapabilities = {
   diff: true,
+  diffGrowth: true,
   comment: true,
   actions: [...definition.changeRequestActions],
   mergeMethods: ["merge", "squash", "rebase"],
@@ -693,6 +694,9 @@ export const make = Effect.gen(function* () {
         Effect.mapError(fail("getViewerPermissions")),
       );
     },
+
+    getDiffGrowth: (input) =>
+      cli.getPullRequestGrowth(input).pipe(Effect.mapError(fail("getDiffGrowth"))),
 
     getDiff: (input) => cli.getPullRequestDiff(input).pipe(Effect.mapError(fail("getDiff"))),
 

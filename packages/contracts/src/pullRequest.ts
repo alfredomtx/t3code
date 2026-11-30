@@ -294,6 +294,7 @@ export type PullRequestReferenceSigil = typeof PullRequestReferenceSigil.Type;
 
 export const PullRequestCapabilities = Schema.Struct({
   diff: Schema.Boolean,
+  diffGrowth: Schema.optional(Schema.Boolean),
   comment: Schema.Boolean,
   actions: ForwardCompatibleArray(PullRequestAction),
   mergeMethods: ForwardCompatibleArray(PullRequestMergeMethod),
@@ -801,6 +802,25 @@ export const PullRequestFilesViewedResult = Schema.Struct({
   truncated: Schema.Boolean,
 });
 export type PullRequestFilesViewedResult = typeof PullRequestFilesViewedResult.Type;
+
+export const PullRequestGrowthInput = Schema.Struct({
+  ...PullRequestRef.fields,
+  headSha: TrimmedNonEmptyString,
+});
+export type PullRequestGrowthInput = typeof PullRequestGrowthInput.Type;
+
+export const PullRequestGrowthPoint = Schema.Struct({
+  oid: TrimmedNonEmptyString,
+  changedFiles: NonNegativeInt,
+  additions: NonNegativeInt,
+  deletions: NonNegativeInt,
+});
+export type PullRequestGrowthPoint = typeof PullRequestGrowthPoint.Type;
+
+export const PullRequestGrowth = Schema.Struct({
+  points: Schema.Array(PullRequestGrowthPoint),
+});
+export type PullRequestGrowth = typeof PullRequestGrowth.Type;
 
 const PullRequestLineCount = Schema.Struct({
   additions: NonNegativeInt,

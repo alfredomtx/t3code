@@ -16,6 +16,7 @@ import type {
   PullRequestComment,
   PullRequestFileViewed,
   PullRequestCommit,
+  PullRequestGrowth,
   PullRequestInvolvement,
   PullRequestLabel,
   PullRequestListFilters,
@@ -528,6 +529,13 @@ export interface PullRequestProviderApi {
       readonly commit?: string | undefined;
     },
   ) => Effect.Effect<ProviderDiffFilePaths, PullRequestProviderError>;
+
+  readonly getDiffGrowth?: (
+    input: ProviderRepositoryRef & {
+      readonly number: number;
+      readonly commitOids: ReadonlyArray<string>;
+    },
+  ) => Effect.Effect<PullRequestGrowth, PullRequestProviderError>;
 
   readonly getDiffFileContents?: (
     input: ProviderRepositoryRef & {

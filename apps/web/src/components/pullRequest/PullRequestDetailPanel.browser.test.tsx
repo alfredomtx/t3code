@@ -5,6 +5,8 @@ import {
   SourceControlProviderKind,
   type PullRequestDetailView,
 } from "@t3tools/contracts";
+import type { ReactNode } from "react";
+import { pullRequestEnvironment } from "~/state/pullRequests";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { expect, it, vi } from "vite-plus/test";
 import { userEvent } from "vite-plus/test/browser";
@@ -18,10 +20,23 @@ vi.mock(import("~/state/use-atom-command"), async (original) => ({
   ...(await original()),
   useAtomCommand: () => vi.fn(),
 }));
-vi.mock(import("~/state/query"), async (original) => ({
-  ...(await original()),
-  useEnvironmentQuery: () => ({
-    data: null,
+vi.mock("~/state/query", async (original) => ({
+  ...(await original<typeof import("~/state/query")>()),
+  useEnvironmentQuery: (atom: unknown) => ({
+    data:
+      atom !== null &&
+      atom ===
+        pullRequestEnvironment.growth({
+          environmentId: ref.environmentId,
+          input: {
+            projectId: detail.projectId,
+            repository: detail.repository,
+            number: detail.number,
+            headSha: headOid,
+          },
+        })
+        ? { points }
+        : null,
     dataUpdatedAt: 0,
     failure: null,
     isPending: false,
@@ -67,7 +82,12 @@ vi.mock("./usePullRequestDetail", async (original) => ({
   }),
 }));
 vi.mock("./PullRequestSummaryTab", () => ({
-  PullRequestSummaryTab: () => <div>Summary content</div>,
+  PullRequestSummaryTab: ({ growth }: { growth?: ReactNode }) => (
+    <div>
+      <span>Summary content</span>
+      {growth}
+    </div>
+  ),
 }));
 vi.mock("./PullRequestTimelineTab", () => ({
   PullRequestTimelineTab: () => <div>Timeline content</div>,
@@ -78,6 +98,14 @@ vi.mock("./PullRequestCodeTab", () => ({
   ),
 }));
 
+const initialOid = "a".repeat(40);
+const growthOid = "b".repeat(40);
+const headOid = "d".repeat(40);
+const points = [
+  { oid: initialOid, changedFiles: 20, additions: 60, deletions: 30 },
+  { oid: growthOid, changedFiles: 40, additions: 70, deletions: 35 },
+  { oid: headOid, changedFiles: 40, additions: 300, deletions: 150 },
+];
 const detail: PullRequestDetailView = {
   provider: SourceControlProviderKind.make("github"),
   projectId: ProjectId.make("project"),
@@ -109,10 +137,16 @@ const detail: PullRequestDetailView = {
   commentCount: 0,
   commentsTruncated: false,
   reviewThreads: [],
-  commits: [],
+  headSha: headOid,
+  commits: points.map(({ oid }) => ({
+    oid,
+    messageHeadline: "Change",
+    committedDate: "2026-09-01T00:00:00Z",
+  })),
   mergeCapabilities: { merge: false, squash: false, rebase: false },
   capabilities: {
     diff: true,
+    diffGrowth: true,
     comment: true,
     search: true,
     actions: [],
@@ -232,4 +266,22 @@ it("switches tabs without a controlling panel store", async () => {
   const timeline = screen.getByRole("button", { name: "Timeline", exact: true });
   await userEvent.click(timeline);
   await expect.element(timeline).toHaveAttribute("aria-pressed", "true");
+});
+
+it("opens the exact commit for the selected growth metric", async () => {
+  useRightPanelStore.setState({ byThreadKey: {} });
+  useRightPanelStore.getState().openPullRequest(ref, {
+    projectId: detail.projectId,
+    repository: detail.repository,
+    number: detail.number,
+  });
+  await using screen = await render(<Panel />);
+  await expect.element(screen.getByText("Biggest jump +20 files")).toBeVisible();
+  await userEvent.click(screen.getByRole("button", { name: "Changed lines" }));
+  await expect.element(screen.getByText("Biggest jump +345 lines")).toBeVisible();
+  await userEvent.click(screen.getByRole("button", { name: "View ddddddd in Code" }));
+  await expect
+    .element(screen.getByRole("button", { name: "Code", exact: true }))
+    .toHaveAttribute("aria-pressed", "true");
+  await expect.element(screen.getByText(headOid, { exact: true })).toBeVisible();
 });

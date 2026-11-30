@@ -11,6 +11,7 @@ import {
   PullRequestChecks,
   PullRequestDiffResult,
   PullRequestChangeBreakdown,
+  PullRequestGrowth,
   PullRequestFilesViewedResult,
   PullRequestLinkedThreadsResult,
   type EnvironmentId,
@@ -1341,6 +1342,13 @@ export function createPullRequestEnvironmentAtoms<R, E>(
       tag: WS_METHODS.pullRequestsFilesViewed,
       execute: (input) => routedRequest(WS_METHODS.pullRequestsFilesViewed, input),
       staleTimeMs: 15_000,
+    }),
+    growth: createEnvironmentRpcQueryAtomFamily(runtime, {
+      label: "environment-data:pull-requests:growth",
+      persistence: persistQuery(PullRequestGrowth),
+      tag: WS_METHODS.pullRequestsGrowth,
+      execute: (input) => routedRequest(WS_METHODS.pullRequestsGrowth, input),
+      staleTimeMs: 5 * 60_000,
     }),
     changeBreakdown: createEnvironmentRpcQueryAtomFamily(runtime, {
       label: "environment-data:pull-requests:change-breakdown",
