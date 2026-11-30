@@ -244,6 +244,8 @@ import {
   PullRequestActionInput,
   PullRequestActivity,
   PullRequestChangeBreakdown,
+  PullRequestGrowth,
+  PullRequestGrowthInput,
   PullRequestCommentInput,
   PullRequestCommentUpdateInput,
   PullRequestDetail,
@@ -705,6 +707,7 @@ export const WS_METHODS = {
   pullRequestsDiffFileContents: "pullRequests.diffFileContents",
   pullRequestsFilesViewed: "pullRequests.filesViewed",
   pullRequestsChangeBreakdown: "pullRequests.changeBreakdown",
+  pullRequestsGrowth: "pullRequests.growth",
   pullRequestsSetFilesViewed: "pullRequests.setFilesViewed",
   pullRequestsRunAction: "pullRequests.runAction",
   pullRequestsUpdate: "pullRequests.update",
@@ -1419,6 +1422,12 @@ const WsPullRequestsFilesViewedRpc = Rpc.make(WS_METHODS.pullRequestsFilesViewed
 const WsPullRequestsChangeBreakdownRpc = Rpc.make(WS_METHODS.pullRequestsChangeBreakdown, {
   payload: PullRequestRef,
   success: PullRequestChangeBreakdown,
+  error: PullRequestRpcError,
+});
+
+const WsPullRequestsGrowthRpc = Rpc.make(WS_METHODS.pullRequestsGrowth, {
+  payload: PullRequestGrowthInput,
+  success: PullRequestGrowth,
   error: PullRequestRpcError,
 });
 
@@ -2713,6 +2722,7 @@ export const WsRpcGroup = RpcGroup.make(
   WsPullRequestsDiffFileContentsRpc,
   WsPullRequestsFilesViewedRpc,
   WsPullRequestsChangeBreakdownRpc,
+  WsPullRequestsGrowthRpc,
   WsPullRequestsSetFilesViewedRpc,
   WsPullRequestsRunActionRpc,
   WsPullRequestsUpdateRpc,

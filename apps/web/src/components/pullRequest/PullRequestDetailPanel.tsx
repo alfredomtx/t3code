@@ -130,6 +130,7 @@ import { openOnHostLabel } from "./pullRequestLinkContextMenu";
 import { PullRequestMarkdownContext } from "./PullRequestMarkdown";
 import { pullRequestMarkdownExtensions } from "./pullRequestMarkdown.logic";
 import { PullRequestComposer } from "./PullRequestComposer";
+import { PullRequestGrowthCard } from "./PullRequestGrowthCard";
 import { PullRequestSummaryTab } from "./PullRequestSummaryTab";
 import { PullRequestTimelineTab } from "./PullRequestTimelineTab";
 import {
@@ -498,6 +499,33 @@ export function PullRequestDetailPanel({
     (value !== "guide" || reviewGuidesEnabled);
   // An unavailable tab falls back without overwriting the saved selection.
   const tab = isTabAvailable(requestedTab) ? requestedTab : "summary";
+  const growthInput =
+    detail?.capabilities.diffGrowth === true &&
+    detail.baseBranch &&
+    detail.headSha !== undefined &&
+    detail.commits.length > 1 &&
+    detail.commits.at(-1)?.oid === detail.headSha
+      ? {
+          ...reference,
+          baseBranch: detail.baseBranch,
+          commitOids: detail.commits.map(({ oid }) => oid),
+        }
+      : null;
+  const growthQuery = useEnvironmentQuery(
+    growthInput && (tab === "summary" || tab === "code")
+      ? pullRequestEnvironment.growth({ environmentId, input: growthInput })
+      : null,
+  );
+  const queriedGrowthPoints = growthQuery.data?.points;
+  const growthPoints =
+    growthInput &&
+    !activityQuery.isPending &&
+    growthQuery.isSuccess &&
+    !growthQuery.isPending &&
+    queriedGrowthPoints?.length === growthInput.commitOids.length &&
+    queriedGrowthPoints.every(({ oid }, index) => oid === growthInput.commitOids[index])
+      ? queriedGrowthPoints
+      : undefined;
   const usesLocalTab = !tabOnPage && selectedTab === undefined;
   const notifyTabChange = (next: PullRequestDetailTab) => {
     if (tabOnPage) useGuideRunStore.getState().showPageDetailTab(guideKey, next);
@@ -851,6 +879,7 @@ export function PullRequestDetailPanel({
     // Atom commands settle without throwing, so reset always runs.
     const invalidated = await invalidate({ environmentId, input: { reference } });
     refreshDetail();
+    growthQuery.refresh();
     setRefreshToken((token) => token + 1);
     setIsInvalidating(false);
     return invalidated._tag === "Success";
@@ -2234,6 +2263,16 @@ export function PullRequestDetailPanel({
                   {...(attachTarget === null ? {} : { onAddToChat: addCommentToChatStable })}
                   onRefresh={refreshDetail}
                   onRefreshChecks={refreshFromHostStable}
+                  growth={
+                    growthInput ? (
+                      <PullRequestGrowthCard
+                        key={pullRequestKey}
+                        points={growthPoints}
+                        pending={activityQuery.isPending || growthQuery.isPending}
+                        onOpenCommit={openCommit}
+                      />
+                    ) : null
+                  }
                 />
               </div>
             ) : null}
@@ -2328,6 +2367,7 @@ export function PullRequestDetailPanel({
                     reference={reference}
                     detail={detail}
                     selectedCommitOid={selectedCodeCommitOid}
+                    growthPoints={growthPoints}
                     onSelectedCommitChange={selectCodeCommit}
                     pendingFinding={handoff}
                     fixFindingLabel={handoffLabels.fixFinding}
