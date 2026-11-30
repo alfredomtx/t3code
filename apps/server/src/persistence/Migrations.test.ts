@@ -174,6 +174,7 @@ describe("runMigrations", () => {
         [121, "GuardDeferredSlashCommandIndex"],
         [122, "GuardMessageSearchTriggers"],
         [123, "PeerLinkReachabilityErrors"],
+        [124, "NormalizeCitationSearchText"],
       ]);
       assert.deepStrictEqual(yield* history, migrationManifest);
       assert.deepStrictEqual(yield* runMigrations(), []);
