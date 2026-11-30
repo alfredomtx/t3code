@@ -95,8 +95,8 @@ it.effect.each([true, false])("normalizes historical citations with FTS=%s", (wi
     assert.strictEqual(byId.get("d-plain")?.search_text, "keep plain");
     assert.deepStrictEqual(applied, [[124, "NormalizeCitationSearchText"]]);
     assert.deepStrictEqual(
-      prefix.map(({ migration_id, name }) => [migration_id, name]),
-      migrationManifest.slice(0, 123),
+      prefix,
+      migrationManifest.slice(0, 123).map(([migration_id, name]) => ({ migration_id, name })),
     );
     assert.deepStrictEqual(yield* history, [
       ...prefix,
