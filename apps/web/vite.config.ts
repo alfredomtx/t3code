@@ -129,6 +129,7 @@ const browserTestProject = {
       "entities",
       "dompurify",
       "heic-to/csp",
+      "jsonc-parser",
       "jszip",
       "pdfjs-dist",
       "sql.js",
