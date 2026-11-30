@@ -53,7 +53,10 @@ export function AssistantSelectionToolbar({
   useEffect(() => {
     if (!viewport) return;
     const clear = () => setSelection(null);
-    const update = (pointer: SelectionActionPoint | null) => {
+    const update: Parameters<typeof observeSelectionActions>[0]["onSelection"] = (
+      pointer,
+      trigger,
+    ) => {
       const nativeSelection = window.getSelection();
       const captured = captureAssistantTextSelection(viewport, nativeSelection);
       const messageId = captured?.source.dataset.assistantCitationSource;
@@ -113,6 +116,24 @@ export function AssistantSelectionToolbar({
         clear();
         return;
       }
+      const sourceAnchor = { source: captured.source, range: captured.range, viewport };
+      const citation: AssistantCitation = {
+        version: 1,
+        ...threadRef,
+        messageId: MessageId.make(messageId),
+        ...captured.selector,
+      };
+      if (
+        trigger === "pointer-release" &&
+        !backgroundThread &&
+        citation.text.length <= ASSISTANT_CITATION_MAX_TEXT_LENGTH &&
+        onCite(citation, sourceAnchor)
+      ) {
+        actions.cancel();
+        nativeSelection?.removeAllRanges();
+        clear();
+        return;
+      }
       const rects = captured.range.getClientRects();
       const pointerOnText =
         pointer !== null &&
@@ -124,13 +145,8 @@ export function AssistantSelectionToolbar({
             pointer.y <= line.bottom + 8,
         );
       setSelection({
-        sourceAnchor: { source: captured.source, range: captured.range, viewport },
-        citation: {
-          version: 1,
-          ...threadRef,
-          messageId: MessageId.make(messageId),
-          ...captured.selector,
-        },
+        sourceAnchor,
+        citation,
         position: resolveSelectionActionPosition({
           bounds: viewportRect,
           selectionRect: rects.item(rects.length - 1) ?? rect,
@@ -143,7 +159,7 @@ export function AssistantSelectionToolbar({
       element: viewport,
       getActionElement: () => toolbarRef.current,
       restoreAfterScroll: true,
-      immediateMultiClick: true,
+      immediateMultiClick: backgroundThread,
       onSelection: update,
       onDismiss: clear,
     });
@@ -177,7 +193,7 @@ export function AssistantSelectionToolbar({
       actions.dispose();
       actionsRef.current = null;
     };
-  }, [backgroundThread, threadRef, viewport]);
+  }, [backgroundThread, onCite, threadRef, viewport]);
 
   if (!selection) return null;
   const tooLong = selection.citation.text.length > ASSISTANT_CITATION_MAX_TEXT_LENGTH;

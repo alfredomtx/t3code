@@ -60,7 +60,10 @@ export function observeSelectionActions({
    * the spot where a following click lands.
    */
   immediateMultiClick?: boolean;
-  onSelection: (pointer: SelectionActionPoint | null) => void;
+  onSelection: (
+    pointer: SelectionActionPoint | null,
+    trigger: "pointer-release" | "passive",
+  ) => void;
   onDismiss: (reason: "interaction" | "cancel") => void;
 }) {
   const document = element.ownerDocument;
@@ -96,14 +99,14 @@ export function observeSelectionActions({
     cancel();
     onDismiss("interaction");
   };
-  const schedule = (delay: number) => {
+  const schedule = (delay: number, trigger: "pointer-release" | "passive" = "passive") => {
     restorable = true;
     cancelPending();
     timer = view.setTimeout(() => {
       timer = null;
       frame = view.requestAnimationFrame(() => {
         frame = null;
-        onSelection(pointer);
+        onSelection(pointer, trigger);
       });
     }, delay);
   };
@@ -141,7 +144,11 @@ export function observeSelectionActions({
     gestureActive = false;
     const multiClick = event.detail >= 2;
     pointer = multiClick && immediateMultiClick ? null : { x: event.clientX, y: event.clientY };
-    schedule(multiClick && !immediateMultiClick ? SELECTION_MULTI_CLICK_INTERVAL_MS : 0);
+    const modified = event.altKey || event.ctrlKey || event.metaKey || event.shiftKey;
+    schedule(
+      multiClick && !immediateMultiClick ? SELECTION_MULTI_CLICK_INTERVAL_MS : 0,
+      modified ? "passive" : "pointer-release",
+    );
   };
   const onKeyDown = (event: KeyboardEvent) => {
     if (isActionTarget(event.target) && event.key !== "Escape") return;

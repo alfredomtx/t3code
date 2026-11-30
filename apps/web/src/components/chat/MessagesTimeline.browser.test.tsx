@@ -1988,8 +1988,9 @@ const CITATION_REQUEST = {
 } satisfies NonNullable<TimelineProps["citationRequest"]>;
 
 describe("MessagesTimeline citations", () => {
-  it("offers Cite for text an agent sent with send_to_user", async () => {
+  it("cites selected text an agent sent with send_to_user without a second click", async () => {
     const text = "The draft the next question refers to";
+    const cite = vi.fn(() => true);
     await using screen = await renderTimeline(
       [
         {
@@ -2000,13 +2001,17 @@ describe("MessagesTimeline citations", () => {
           text,
         },
       ],
-      { onCiteAssistantText: () => true },
+      { onCiteAssistantText: cite },
     );
     await expect.element(screen.getByText(text)).toHaveStyle({ pointerEvents: "auto" });
     await userEvent.tripleClick(screen.getByText(text));
-    await expect
-      .element(page.getByRole("button", { name: "Cite selection in composer" }))
-      .toBeVisible();
+    await vi.waitFor(() =>
+      expect(cite).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ text }),
+        expect.objectContaining({ source: expect.any(HTMLElement) }),
+      ),
+    );
+    expect(window.getSelection()?.isCollapsed).toBe(true);
   });
 
   it("lands a citation present at mount under StrictMode", async () => {
