@@ -254,3 +254,30 @@ it("cancels a new citation while dictation makes the composer read-only", async 
   await expect.element(page.getByLabelText("Comment on selected text")).not.toBeInTheDocument();
   expect(screen.container.querySelector("output")?.dataset.prompt).toBe("See ");
 });
+
+it.each(["", "an unsaved note"])(
+  "discards a new citation on outside press with draft %j",
+  async (draft) => {
+    const editorRef = createRef<ComposerPromptEditorHandle>();
+    await using screen = await render(<Composer question={false} editorRef={editorRef} />);
+    const sourceAnchor = findAssistantCitationSourceAnchor(document, citation);
+    if (!sourceAnchor) throw new Error("Citation source did not resolve");
+    await act(async () =>
+      editorRef.current?.requestCitationComment({
+        previousValue: "See ",
+        value: promptBefore,
+        citationStart: "See ".length,
+        sourceAnchor,
+        insertedSpaces: { before: false, after: true },
+      }),
+    );
+    const comment = page.getByLabelText("Comment on selected text");
+    await expect.element(comment).toHaveFocus();
+    if (draft) await userEvent.keyboard(draft);
+
+    await page.getByText("hello world", { exact: true }).click();
+
+    await expect.element(comment).not.toBeInTheDocument();
+    await expect.element(screen.getByRole("status")).toHaveAttribute("data-prompt", "See ");
+  },
+);
