@@ -135,13 +135,22 @@ function mount(
   sourceAnchor: AssistantCitationSourceAnchor | undefined,
   onSave: () => boolean,
   chipCitation: AssistantCitation = citation,
+  fresh = false,
 ) {
   function Composer() {
     const [open, setOpen] = useState(true);
+    const [discarded, setDiscarded] = useState(false);
+    if (discarded) return null;
     return (
       <AssistantCitationChip
         citation={chipCitation}
-        commentEditor={{ open, sourceAnchor, onOpenChange: setOpen, onSave }}
+        commentEditor={{
+          open,
+          sourceAnchor,
+          onOpenChange: setOpen,
+          onSave,
+          ...(fresh ? { onCancel: () => setDiscarded(true) } : {}),
+        }}
       />
     );
   }
@@ -334,35 +343,42 @@ describe("citation comment popup position", () => {
 });
 
 describe("citation comment dictation", () => {
-  async function startDictation(onSave: () => boolean) {
+  async function startDictation(onSave: () => boolean, fresh: boolean) {
     using _source = setup();
     useDictation();
-    const screen = await mount(undefined, onSave);
+    await using resources = new AsyncDisposableStack();
+    resources.use(await mount(undefined, onSave, citation, fresh));
     await page.getByRole("button", { name: "Start voice input" }).click();
     await expect.element(page.getByRole("button", { name: "Finish voice input" })).toBeVisible();
-    return screen;
+    return resources.move();
   }
 
-  it("keeps the dictation when the box is clicked away while recording", async () => {
-    const onSave = vi.fn(() => true);
-    await using _screen = await startDictation(onSave);
+  it.each(["existing", "new"])(
+    "keeps a recording when clicking away from a %s citation",
+    async (kind) => {
+      const onSave = vi.fn(() => true);
+      await using _screen = await startDictation(onSave, kind === "new");
 
-    await page.getByRole("button", { name: "Outside" }).click();
+      await page.getByRole("button", { name: "Outside" }).click();
 
-    await vi.waitFor(() => expect(onSave).toHaveBeenCalledWith("dictated comment"));
-  });
+      await vi.waitFor(() => expect(onSave).toHaveBeenCalledWith("dictated comment"));
+    },
+  );
 
-  it("keeps the dictation when the box is clicked away while transcribing", async () => {
-    const onSave = vi.fn(() => true);
-    await using _screen = await startDictation(onSave);
-    let finish!: (text: string) => void;
-    mocks.transcript = new Promise((resolve) => (finish = resolve));
-    await page.getByRole("button", { name: "Finish voice input" }).click();
-    await vi.waitFor(() => expect(mocks.transcribeCalls).toBe(1));
+  it.each(["existing", "new"])(
+    "keeps a transcription when clicking away from a %s citation",
+    async (kind) => {
+      const onSave = vi.fn(() => true);
+      await using _screen = await startDictation(onSave, kind === "new");
+      let finish!: (text: string) => void;
+      mocks.transcript = new Promise((resolve) => (finish = resolve));
+      await page.getByRole("button", { name: "Finish voice input" }).click();
+      await vi.waitFor(() => expect(mocks.transcribeCalls).toBe(1));
 
-    await page.getByRole("button", { name: "Outside" }).click();
-    finish("dictated comment");
+      await page.getByRole("button", { name: "Outside" }).click();
+      finish("dictated comment");
 
-    await vi.waitFor(() => expect(onSave).toHaveBeenCalledWith("dictated comment"));
-  });
+      await vi.waitFor(() => expect(onSave).toHaveBeenCalledWith("dictated comment"));
+    },
+  );
 });
