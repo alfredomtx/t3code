@@ -643,6 +643,7 @@ export class GitHubPullRequestApi extends Context.Service<
       readonly repository: string;
       readonly host: string;
       readonly number: number;
+      readonly baseBranch: string;
       readonly commitOids: ReadonlyArray<string>;
     }) => Effect.Effect<PullRequestGrowth, GitHubPullRequestApiError>;
 

@@ -19,10 +19,11 @@ const input = {
   repositoryPath: "owner/repo",
   host: "github.com",
   number: 3,
+  baseBranch: "main",
   commitOids: [first, middle, head],
 };
 const pull = {
-  base: { sha: baseTip },
+  base: { sha: baseTip, ref: "main" },
   head: { sha: head },
   commits: 3,
   changed_files: 1,
@@ -76,6 +77,16 @@ it.effect("does not report a series when the current comparison does not match t
         request.path.endsWith("/pulls/3") ? response({ ...pull, changed_files: 2 }) : rest(request),
       input,
     );
+    expect(result.points).toEqual([]);
+  }),
+);
+
+it.effect("rejects a retargeted PR before reading comparisons for an old base", () =>
+  Effect.gen(function* () {
+    const result = yield* readGitHubPullRequestGrowth(({ path }) => {
+      expect(path).toBe("repos/owner/repo/pulls/3");
+      return response({ ...pull, base: { ...pull.base, ref: "release" } });
+    }, input);
     expect(result.points).toEqual([]);
   }),
 );

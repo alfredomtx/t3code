@@ -13,7 +13,7 @@ const lineCounts = Schema.Struct({
 const decodePull = Schema.decodeUnknownOption(
   Schema.fromJsonString(
     Schema.Struct({
-      base: revision,
+      base: Schema.Struct({ ...revision.fields, ref: Schema.String }),
       head: revision,
       commits: NonNegativeInt,
       changed_files: NonNegativeInt,
@@ -39,6 +39,7 @@ export const readGitHubPullRequestGrowth = Effect.fn("readGitHubPullRequestGrowt
     host: string;
     repositoryPath: string;
     number: number;
+    baseBranch: string;
     commitOids: ReadonlyArray<string>;
   },
 ) {
@@ -65,6 +66,7 @@ export const readGitHubPullRequestGrowth = Effect.fn("readGitHubPullRequestGrowt
   if (
     pullResponse.truncated ||
     Option.isNone(pull) ||
+    pull.value.base.ref !== input.baseBranch ||
     pull.value.head.sha !== head ||
     pull.value.commits !== commitOids.length ||
     !isCommitSha(pull.value.base.sha)

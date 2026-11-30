@@ -533,6 +533,7 @@ export interface PullRequestProviderApi {
   readonly getDiffGrowth?: (
     input: ProviderRepositoryRef & {
       readonly number: number;
+      readonly baseBranch: string;
       readonly commitOids: ReadonlyArray<string>;
     },
   ) => Effect.Effect<PullRequestGrowth, PullRequestProviderError>;

@@ -5,9 +5,10 @@ import {
   SourceControlProviderKind,
   type PullRequestDetailView,
 } from "@t3tools/contracts";
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 import { pullRequestEnvironment } from "~/state/pullRequests";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
+import { AsyncResult } from "effect/reactivity";
 import { expect, it, vi } from "vite-plus/test";
 import { userEvent } from "vite-plus/test/browser";
 import { render } from "../../../test/render";
@@ -18,32 +19,25 @@ import { PullRequestDetailPanel } from "./PullRequestDetailPanel";
 vi.mock("~/hooks/useLiveRefresh", () => ({ useLiveRefresh: () => {} }));
 vi.mock(import("~/state/use-atom-command"), async (original) => ({
   ...(await original()),
-  useAtomCommand: () => vi.fn(),
+  useAtomCommand: () => vi.fn().mockResolvedValue(AsyncResult.success(undefined)),
 }));
 vi.mock("~/state/query", async (original) => ({
   ...(await original<typeof import("~/state/query")>()),
-  useEnvironmentQuery: (atom: unknown) => ({
-    data:
-      atom !== null &&
-      atom ===
-        pullRequestEnvironment.growth({
-          environmentId: ref.environmentId,
-          input: {
-            projectId: detail.projectId,
-            repository: detail.repository,
-            number: detail.number,
-            headSha: headOid,
-          },
-        })
-        ? { points }
-        : null,
-    dataUpdatedAt: 0,
-    failure: null,
-    isPending: false,
-    isSuccess: false,
-    error: null,
-    refresh: vi.fn(),
-  }),
+  useEnvironmentQuery: (atom: unknown) => {
+    const isMain = atom === growthAtom(detail);
+    const isRelease = atom === growthAtom(retargetedDetail);
+    return {
+      data: isMain ? { points: mainPoints } : isRelease ? { points: retargetedPoints } : null,
+      dataUpdatedAt: 0,
+      failure: null,
+      isPending: false,
+      isSuccess: isMain || isRelease,
+      error: null,
+      refresh: () => {
+        if (isMain && onRefreshGrowth !== null) mainPoints = onRefreshGrowth;
+      },
+    };
+  },
 }));
 vi.mock(import("~/state/usePullRequestStack"), async (original) => ({
   ...(await original()),
@@ -71,20 +65,32 @@ vi.mock("@t3tools/client-runtime/change-request-links", async (original) => ({
 vi.mock("./usePullRequestDetail", async (original) => ({
   ...(await original<typeof import("./usePullRequestDetail")>()),
   pullRequestRefKey: () => "owner/repo/1",
-  usePullRequestDetail: () => ({
-    canWriteSourceControl: false,
-    detail,
-    coreDetail: detail,
-    sharedSummary: detail,
-    activity: detail,
-    detailQuery: { isPending: false, refresh: vi.fn() },
-    activityQuery: { isPending: false, refresh: vi.fn() },
-  }),
+  usePullRequestDetail: () => {
+    const [shownDetail, setShownDetail] = useState(detail);
+    return {
+      canWriteSourceControl: false,
+      detail: shownDetail,
+      coreDetail: shownDetail,
+      sharedSummary: shownDetail,
+      activity: shownDetail,
+      detailQuery: { isPending: false, refresh: () => setShownDetail(nextDetail) },
+      activityQuery: { isPending: false, refresh: vi.fn() },
+    };
+  },
 }));
 vi.mock("./PullRequestSummaryTab", () => ({
-  PullRequestSummaryTab: ({ growth }: { growth?: ReactNode }) => (
+  PullRequestSummaryTab: ({
+    growth,
+    onRefreshChecks,
+  }: {
+    growth?: ReactNode;
+    onRefreshChecks: () => void;
+  }) => (
     <div>
       <span>Summary content</span>
+      <button type="button" onClick={onRefreshChecks}>
+        Refresh PR
+      </button>
       {growth}
     </div>
   ),
@@ -166,6 +172,43 @@ const detail: PullRequestDetailView = {
 
 const ref = scopeThreadRef(EnvironmentId.make("environment"), ThreadId.make("thread"));
 const commitOid = "c9c9bfe2e6fec8ee853695d92b2a8edabc5a367a";
+const retargetedDetail: PullRequestDetailView = {
+  ...detail,
+  baseBranch: "release",
+  commits: detail.commits.filter(({ oid }) => oid !== growthOid),
+};
+const retargetedPoints = [
+  { oid: initialOid, changedFiles: 10, additions: 20, deletions: 5 },
+  { oid: headOid, changedFiles: 24, additions: 40, deletions: 10 },
+];
+let nextDetail = detail;
+let mainPoints = points;
+let onRefreshGrowth: typeof points | null = null;
+
+function growthAtom(view: PullRequestDetailView) {
+  return pullRequestEnvironment.growth({
+    environmentId: ref.environmentId,
+    input: {
+      projectId: view.projectId,
+      repository: view.repository,
+      number: view.number,
+      baseBranch: view.baseBranch,
+      commitOids: view.commits.map(({ oid }) => oid),
+    },
+  });
+}
+
+function fixtureForRefresh(update: { detail?: PullRequestDetailView; points?: typeof points }) {
+  nextDetail = update.detail ?? detail;
+  onRefreshGrowth = update.points ?? null;
+  return {
+    [Symbol.dispose]() {
+      nextDetail = detail;
+      mainPoints = points;
+      onRefreshGrowth = null;
+    },
+  };
+}
 
 function Panel({ controlled = true }: { controlled?: boolean }) {
   const surface = useRightPanelStore((state) =>
@@ -284,4 +327,40 @@ it("opens the exact commit for the selected growth metric", async () => {
     .element(screen.getByRole("button", { name: "Code", exact: true }))
     .toHaveAttribute("aria-pressed", "true");
   await expect.element(screen.getByText(headOid, { exact: true })).toBeVisible();
+});
+
+it("replaces the growth jump when the PR changes base but keeps its head", async () => {
+  useRightPanelStore.setState({ byThreadKey: {} });
+  useRightPanelStore.getState().openPullRequest(ref, {
+    projectId: detail.projectId,
+    repository: detail.repository,
+    number: detail.number,
+  });
+  await using screen = await render(<Panel />);
+  const originalJump = screen.getByRole("button", { name: "View bbbbbbb in Code" });
+  await expect.element(originalJump).toBeVisible();
+  using _fixture = fixtureForRefresh({ detail: retargetedDetail });
+  await userEvent.click(screen.getByRole("button", { name: "Refresh PR" }));
+  await expect.element(originalJump).not.toBeInTheDocument();
+  await expect.element(screen.getByText("Biggest jump +14 files")).toBeVisible();
+  await userEvent.click(screen.getByRole("button", { name: "View ddddddd in Code" }));
+  await expect.element(screen.getByText(headOid, { exact: true })).toBeVisible();
+});
+
+it("refreshes the chart when the comparison key has not changed", async () => {
+  useRightPanelStore.setState({ byThreadKey: {} });
+  useRightPanelStore.getState().openPullRequest(ref, {
+    projectId: detail.projectId,
+    repository: detail.repository,
+    number: detail.number,
+  });
+  await using screen = await render(<Panel />);
+  await expect.element(screen.getByText("Biggest jump +20 files")).toBeVisible();
+  using _fixture = fixtureForRefresh({
+    points: points.map((point) =>
+      point.oid === initialOid ? { ...point, changedFiles: 24 } : point,
+    ),
+  });
+  await userEvent.click(screen.getByRole("button", { name: "Refresh PR" }));
+  await expect.element(screen.getByText("Biggest jump +16 files")).toBeVisible();
 });

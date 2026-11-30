@@ -3711,13 +3711,19 @@ export const make = Effect.gen(function* () {
       const read = project.api.getDiffGrowth;
       if (read === undefined) return { points: [] };
       const { commits } = yield* activity(input);
-      if (commits.at(-1)?.oid !== input.headSha) return { points: [] };
+      if (
+        commits.length !== input.commitOids.length ||
+        commits.some(({ oid }, index) => oid !== input.commitOids[index])
+      ) {
+        return { points: [] };
+      }
       return yield* read({
         cwd: project.project.workspaceRoot,
         repository: project.repository,
         host: project.host,
         number: input.number,
-        commitOids: commits.map(({ oid }) => oid),
+        baseBranch: input.baseBranch,
+        commitOids: input.commitOids,
       }).pipe(Effect.mapError(toPullRequestError("growth")));
     },
   );

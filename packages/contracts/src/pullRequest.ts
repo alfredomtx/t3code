@@ -805,7 +805,8 @@ export type PullRequestFilesViewedResult = typeof PullRequestFilesViewedResult.T
 
 export const PullRequestGrowthInput = Schema.Struct({
   ...PullRequestRef.fields,
-  headSha: TrimmedNonEmptyString,
+  baseBranch: GitRefName,
+  commitOids: Schema.Array(TrimmedNonEmptyString),
 });
 export type PullRequestGrowthInput = typeof PullRequestGrowthInput.Type;
 
