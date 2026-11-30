@@ -169,9 +169,29 @@ it.layer(NetService.layer)("NetService", (it) => {
             (server) =>
               Effect.gen(function* () {
                 const net = yield* NetService.NetService;
-                const selected = yield* net.findAvailablePort(getPort(server), host);
-                assert.notEqual(selected, getPort(server));
-                assert.equal(yield* net.canListenOnHost(selected, "0.0.0.0"), true);
+                const preferred = getPort(server);
+                assert.ok(ownIpv4);
+                assert.equal(yield* net.canListenOnHost(preferred, ownIpv4), false);
+                assert.equal(yield* net.isPortAvailableOnLoopback(preferred), true);
+                const listen = NodeNet.Server.prototype.listen;
+                // Reproduce macOS accepting the wildcard probe even on kernels that reject it.
+                const spy = vi
+                  .spyOn(NodeNet.Server.prototype, "listen")
+                  .mockImplementation(function (this: NodeNet.Server, ...args) {
+                    const [options] = args;
+                    if (options?.host === host && options.port === preferred) {
+                      return listen.call(this, { ...options, port: 0 });
+                    }
+                    return listen.apply(this, args);
+                  });
+                try {
+                  const selected = yield* net.findAvailablePort(preferred, host);
+                  assert.notEqual(selected, preferred);
+                  assert.equal(yield* net.canListenOnHost(selected, host), true);
+                  assert.equal(yield* net.canListenOnHost(selected, ownIpv4), true);
+                } finally {
+                  spy.mockRestore();
+                }
               }),
             closeServer,
           ),
