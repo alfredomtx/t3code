@@ -191,7 +191,7 @@ export function AssistantCitationChip({
     open: boolean;
     sourceAnchor?: AssistantCitationSourceAnchor | undefined;
     onOpenChange: (open: boolean) => void;
-    onCancel?: () => void;
+    onCancel?: (options: { restoreFocus: boolean }) => void;
     onSave: (comment: string) => boolean;
     onSaveAndSend?: (comment: string) => boolean;
     onDraftChange?: (comment: string) => void;
@@ -214,6 +214,10 @@ export function AssistantCitationChip({
   useEffect(() => {
     if (!commentOpen) draftCommentRef.current = null;
   }, [commentOpen]);
+  const cancelComment = (restoreFocus: boolean) => {
+    commentEditor?.onCancel?.({ restoreFocus });
+    commentEditor?.onOpenChange(false);
+  };
   const settleDraft = (reason: string): boolean => {
     const dismissal = resolveAssistantCitationCommentDismissal({
       reason,
@@ -290,6 +294,10 @@ export function AssistantCitationChip({
         <Popover
           open={commentEditor.open && !voiceSetupOpen}
           onOpenChange={(open, eventDetails) => {
+            if (!open && eventDetails.reason === "outside-press" && commentEditor.onCancel) {
+              cancelComment(false);
+              return;
+            }
             if (!open && !settleDraftOnClose(eventDetails.reason)) {
               eventDetails.cancel();
               return;
@@ -368,13 +376,7 @@ export function AssistantCitationChip({
                       },
                     }
                   : {})}
-                onCancel={() => {
-                  if (commentEditor.onCancel) {
-                    commentEditor.onCancel();
-                  } else {
-                    commentEditor.onOpenChange(false);
-                  }
-                }}
+                onCancel={() => cancelComment(true)}
               />
             </PopoverPopup>
           ) : null}
