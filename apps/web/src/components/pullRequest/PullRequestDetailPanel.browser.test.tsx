@@ -311,7 +311,7 @@ it("switches tabs without a controlling panel store", async () => {
   await expect.element(timeline).toHaveAttribute("aria-pressed", "true");
 });
 
-it("opens the exact commit for the selected growth metric", async () => {
+it("opens the exact commit from the changed-lines chart", async () => {
   useRightPanelStore.setState({ byThreadKey: {} });
   useRightPanelStore.getState().openPullRequest(ref, {
     projectId: detail.projectId,
@@ -320,7 +320,6 @@ it("opens the exact commit for the selected growth metric", async () => {
   });
   await using screen = await render(<Panel />);
   await expect.element(screen.getByText("Biggest jump +20 files")).toBeVisible();
-  await userEvent.click(screen.getByRole("button", { name: "Changed lines" }));
   await expect.element(screen.getByText("Biggest jump +345 lines")).toBeVisible();
   await userEvent.click(screen.getByRole("button", { name: "View ddddddd in Code" }));
   await expect
@@ -337,13 +336,14 @@ it("replaces the growth jump when the PR changes base but keeps its head", async
     number: detail.number,
   });
   await using screen = await render(<Panel />);
-  const originalJump = screen.getByRole("button", { name: "View bbbbbbb in Code" });
+  const files = screen.getByRole("region", { name: "Changed files after each commit" });
+  const originalJump = files.getByRole("button", { name: "View bbbbbbb in Code" });
   await expect.element(originalJump).toBeVisible();
   using _fixture = fixtureForRefresh({ detail: retargetedDetail });
   await userEvent.click(screen.getByRole("button", { name: "Refresh PR" }));
   await expect.element(originalJump).not.toBeInTheDocument();
   await expect.element(screen.getByText("Biggest jump +14 files")).toBeVisible();
-  await userEvent.click(screen.getByRole("button", { name: "View ddddddd in Code" }));
+  await userEvent.click(files.getByRole("button", { name: "View ddddddd in Code" }));
   await expect.element(screen.getByText(headOid, { exact: true })).toBeVisible();
 });
 
