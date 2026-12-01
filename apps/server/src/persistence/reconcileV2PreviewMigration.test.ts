@@ -46,6 +46,8 @@ it.effect("appends upstream migrations after published Personal migration 108", 
       [122, "GuardMessageSearchTriggers"],
       [123, "PeerLinkReachabilityErrors"],
       [124, "NormalizeCitationSearchText"],
+      [125, "AgentFeedbackErrorCode"],
+      [126, "WorkflowOpenedRunReceipts"],
     ]);
     assert.deepStrictEqual(yield* runMigrations(), []);
   }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
@@ -129,6 +131,8 @@ describe("V2 preview upgrade", () => {
         [122, "GuardMessageSearchTriggers"],
         [123, "PeerLinkReachabilityErrors"],
         [124, "NormalizeCitationSearchText"],
+        [125, "AgentFeedbackErrorCode"],
+        [126, "WorkflowOpenedRunReceipts"],
       ]);
       assert.deepStrictEqual(yield* runMigrations(), []);
       assert.deepStrictEqual(yield* sql`SELECT * FROM orchestration_v2_legacy_imports`, imports);
@@ -276,6 +280,8 @@ describe("V2 preview upgrade", () => {
         [122, "GuardMessageSearchTriggers"],
         [123, "PeerLinkReachabilityErrors"],
         [124, "NormalizeCitationSearchText"],
+        [125, "AgentFeedbackErrorCode"],
+        [126, "WorkflowOpenedRunReceipts"],
       ]);
     }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
   );

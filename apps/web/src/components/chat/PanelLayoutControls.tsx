@@ -10,6 +10,7 @@ import { useGT } from "gt-react";
 import { memo, type ReactNode, useLayoutEffect, useRef } from "react";
 
 import { cn } from "~/lib/utils";
+import { requestWorkspaceContentFocus } from "~/lib/workspaceFocus";
 
 import type { ThreadPanelPresentation } from "../../rightPanelLayout";
 import { PopoverCreateHandle, PopoverTrigger } from "../ui/popover";
@@ -61,6 +62,7 @@ export const PanelLayoutControls = memo(function PanelLayoutControls({
 }: PanelLayoutControlsProps) {
   const coach = useShortcutCoach({ terminalOpen });
   const gt = useGT();
+  const closeFromPanelByPointer = useRef(false);
   const threadPanelToggle = (
     <Toggle
       className="relative shrink-0 [-webkit-app-region:no-drag]"
@@ -144,9 +146,19 @@ export const PanelLayoutControls = memo(function PanelLayoutControls({
           <Toggle
             className="shrink-0 [-webkit-app-region:no-drag]"
             pressed={rightPanelOpen}
-            onClick={(event) => {
+            onPointerDown={() => {
+              // The press moves focus onto this button, so read where it was first.
+              closeFromPanelByPointer.current =
+                rightPanelOpen &&
+                document.activeElement?.closest('[data-workspace-area="panel"]') != null;
+            }}
+            onPressedChange={(_pressed, { event }) => {
+              const isPointerClick = event instanceof MouseEvent && event.detail > 0;
+              const shouldFocusChat = isPointerClick && closeFromPanelByPointer.current;
+              closeFromPanelByPointer.current = false;
               onToggleRightPanel();
-              coach.notify("rightPanel.toggle", event);
+              if (shouldFocusChat) requestWorkspaceContentFocus();
+              if (event instanceof MouseEvent) coach.notify("rightPanel.toggle", event);
             }}
             aria-label={gt("Toggle right panel")}
             data-right-panel-toggle

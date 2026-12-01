@@ -83,7 +83,7 @@ it.effect.each([true, false])("normalizes historical citations with FTS=%s", (wi
       ]);
     }
 
-    const applied = yield* runMigrations();
+    const applied = yield* runMigrations({ toMigrationInclusive: 124 });
     const rows = yield* sql<{ message_id: string; payload_json: string; search_text: string }>`
           SELECT message_id, payload_json, search_text FROM orchestration_v2_projection_messages
         `;
@@ -102,7 +102,7 @@ it.effect.each([true, false])("normalizes historical citations with FTS=%s", (wi
       ...prefix,
       { migration_id: 124, name: "NormalizeCitationSearchText" },
     ]);
-    assert.deepStrictEqual(yield* runMigrations(), []);
+    assert.deepStrictEqual(yield* runMigrations({ toMigrationInclusive: 124 }), []);
 
     if (withFts) {
       assert.strictEqual(byId.get("z-later")?.search_text, newSearchText);

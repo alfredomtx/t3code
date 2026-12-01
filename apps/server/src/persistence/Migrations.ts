@@ -138,6 +138,8 @@ import Migration0121 from "./Migrations/121_GuardDeferredSlashCommandIndex.ts";
 import Migration0122 from "./Migrations/122_GuardMessageSearchTriggers.ts";
 import Migration0123 from "./Migrations/123_PeerLinkReachabilityErrors.ts";
 import Migration0124 from "./Migrations/124_NormalizeCitationSearchText.ts";
+import Migration0125 from "./Migrations/125_AgentFeedbackErrorCode.ts";
+import Migration0126 from "./Migrations/126_WorkflowOpenedRunReceipts.ts";
 
 const migrationEntries = [
   [1, "OrchestrationEvents", Migration0001],
@@ -265,6 +267,8 @@ const migrationEntries = [
   [122, "GuardMessageSearchTriggers", Migration0122],
   [123, "PeerLinkReachabilityErrors", Migration0123],
   [124, "NormalizeCitationSearchText", Migration0124],
+  [125, "AgentFeedbackErrorCode", Migration0125],
+  [126, "WorkflowOpenedRunReceipts", Migration0126],
 ] as const;
 
 export const migrationManifest = migrationEntries.map(([id, name]) => [id, name] as const);
@@ -280,8 +284,14 @@ const makeMigrationLoader = (throughId?: number) =>
 
 const FIRST_V2_MIGRATION_ID = 55;
 
-const isOfficialPeerReachabilityMigration = (id: number, name: string) =>
-  id === 120 && name === "PeerLinkReachabilityErrors";
+// These official entries must be replayed after Personal-only migrations.
+const officialReplayNames: ReadonlyMap<number, string> = new Map([
+  [120, "PeerLinkReachabilityErrors"],
+  [121, "AgentFeedbackErrorCode"],
+  [122, "WorkflowOpenedRunReceipts"],
+]);
+const isOfficialReplayMigration = (id: number, name: string) =>
+  officialReplayNames.get(id) === name;
 
 // Published Personal ids remain stable; official builds omitted the task model policy at 74.
 export function planMigrationHistory(
@@ -313,10 +323,11 @@ export function planMigrationHistory(
       .filter(([id]) => id >= 74)
       .every(
         ([id, name]) =>
-          (isOfficialPeerReachabilityMigration(id, name) &&
+          (isOfficialReplayMigration(id, name) &&
             recorded.some(
               ([previousId, previousName]) =>
-                previousId === 119 && previousName === "WorkflowRunSubject",
+                previousId === id - 1 &&
+                previousName === (officialReplayNames.get(id - 1) ?? "WorkflowRunSubject"),
             )) ||
           (id < 120 &&
             migrationManifest.some(
@@ -326,8 +337,7 @@ export function planMigrationHistory(
   const normalized = recorded
     .filter(
       ([id, name]) =>
-        !legacyPersonalIds.includes(id) &&
-        !(officialTail && isOfficialPeerReachabilityMigration(id, name)),
+        !legacyPersonalIds.includes(id) && !(officialTail && isOfficialReplayMigration(id, name)),
     )
     .map(([id, name]) => [officialTail && id >= 74 ? id + 1 : id, name] as const);
   if (officialTail) normalized.push([74, "ScheduledTaskModelSelectionMode"]);
@@ -345,6 +355,39 @@ export function planMigrationHistory(
   });
   return { legacyPersonalIds, officialTail, skipped };
 }
+
+const validateOfficialReplaySchema = Effect.fn("validateOfficialReplaySchema")(function* (
+  recorded: ReadonlyArray<{ readonly migration_id: number; readonly name: string }>,
+) {
+  const sql = yield* SqlClient.SqlClient;
+  const names = new Map(recorded.map(({ migration_id, name }) => [migration_id, name]));
+  if (!isOfficialReplayMigration(121, names.get(121) ?? "")) return;
+  const column = yield* sql`
+    SELECT name FROM pragma_table_info('agent_feedback')
+    WHERE name = 'error_code' AND type = 'TEXT' AND "notnull" = 0
+      AND dflt_value IS NULL AND pk = 0
+  `;
+  const ddl = yield* sql<{ readonly name: string; readonly sql: string }>`
+    SELECT name, sql FROM sqlite_schema
+    WHERE name IN ('agent_feedback_problem_idx', 'workflow_opened_run_receipts')
+  `;
+  const schema = new Map(ddl.map(({ name, sql }) => [name, sql.replace(/\s/g, "")]));
+  const feedbackMatches =
+    column.length === 1 &&
+    schema.get("agent_feedback_problem_idx") ===
+      "CREATEINDEXagent_feedback_problem_idxONagent_feedback(subject,created_at)";
+  const receiptsMatch =
+    !isOfficialReplayMigration(122, names.get(122) ?? "") ||
+    schema.get("workflow_opened_run_receipts") ===
+      "CREATETABLEworkflow_opened_run_receipts(workflowTEXTNOTNULL,idempotency_keyTEXTNOTNULL,PRIMARYKEY(workflow,idempotency_key))WITHOUTROWID";
+  if (!feedbackMatches || !receiptsMatch) {
+    return yield* new Migrator.MigrationError({
+      kind: "BadState",
+      message:
+        "The official migration ledger does not match the agent feedback or workflow receipt schema.",
+    });
+  }
+});
 
 const reconcileMigrationHistory = Effect.fn("reconcileMigrationHistory")(function* (
   throughId?: number,
@@ -371,13 +414,15 @@ const reconcileMigrationHistory = Effect.fn("reconcileMigrationHistory")(functio
     yield* sql`DELETE FROM effect_sql_migrations WHERE migration_id = ${id} AND name = 'ScheduledTaskModelSelectionMode'`;
   }
   if (!plan.officialTail) return [];
+  yield* validateOfficialReplaySchema(recorded);
   yield* Migration0074;
-  // Replay the idempotent cleanup at 123, after the Personal-only repairs at 121 and 122.
-  yield* sql`DELETE FROM effect_sql_migrations WHERE migration_id = 120 AND name = 'PeerLinkReachabilityErrors'`;
   for (const row of recorded.toSorted((a, b) => b.migration_id - a.migration_id)) {
-    if (row.migration_id < 74 || isOfficialPeerReachabilityMigration(row.migration_id, row.name))
-      continue;
-    yield* sql`UPDATE effect_sql_migrations SET migration_id = ${row.migration_id + 1} WHERE migration_id = ${row.migration_id}`;
+    if (row.migration_id < 74) continue;
+    if (isOfficialReplayMigration(row.migration_id, row.name)) {
+      yield* sql`DELETE FROM effect_sql_migrations WHERE migration_id = ${row.migration_id}`;
+    } else {
+      yield* sql`UPDATE effect_sql_migrations SET migration_id = ${row.migration_id + 1} WHERE migration_id = ${row.migration_id}`;
+    }
   }
   yield* sql`INSERT INTO effect_sql_migrations (migration_id, name) VALUES (74, 'ScheduledTaskModelSelectionMode')`;
   return [[74, "ScheduledTaskModelSelectionMode"]] as const;

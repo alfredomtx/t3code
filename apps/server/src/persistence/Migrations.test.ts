@@ -151,31 +151,80 @@ describe("runMigrations", () => {
     }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
   );
 
-  it.effect("replays official peer reachability cleanup after the Personal index repairs", () =>
-    Effect.gen(function* () {
-      const sql = yield* SqlClient.SqlClient;
-      yield* runMigrations({ toMigrationInclusive: 120 });
-      yield* sql`ALTER TABLE scheduled_tasks DROP COLUMN bound_model_selection_mode`;
-      yield* sql`DELETE FROM effect_sql_migrations WHERE migration_id = 74`;
-      yield* sql`UPDATE effect_sql_migrations SET migration_id = migration_id - 1 WHERE migration_id > 74`;
-      yield* sql`INSERT INTO effect_sql_migrations (migration_id, name) VALUES (120, 'PeerLinkReachabilityErrors')`;
-      yield* sql`INSERT INTO effect_sql_migrations (migration_id, name) VALUES (121, 'GuardDeferredSlashCommandIndex')`;
-      const mixed = yield* history;
-      assert.isTrue(Exit.isFailure(yield* Effect.exit(runMigrations())));
-      assert.deepStrictEqual(yield* history, mixed);
-      yield* sql`DELETE FROM effect_sql_migrations WHERE migration_id IN (119, 121)`;
-      const incomplete = yield* history;
-      assert.isTrue(Exit.isFailure(yield* Effect.exit(runMigrations())));
-      assert.deepStrictEqual(yield* history, incomplete);
-      yield* sql`INSERT INTO effect_sql_migrations (migration_id, name) VALUES (119, 'WorkflowRunSubject')`;
+  it.effect.each([120, 121, 122])(
+    "upgrades official tail through %s after the Personal repairs",
+    (head) =>
+      Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient;
+        yield* runMigrations({ toMigrationInclusive: 120 });
+        yield* sql`ALTER TABLE scheduled_tasks DROP COLUMN bound_model_selection_mode`;
+        yield* sql`DELETE FROM effect_sql_migrations WHERE migration_id = 74`;
+        yield* sql`UPDATE effect_sql_migrations SET migration_id = migration_id - 1 WHERE migration_id > 74`;
+        yield* sql`INSERT INTO effect_sql_migrations (migration_id, name) VALUES (120, 'PeerLinkReachabilityErrors')`;
+        yield* sql`INSERT INTO effect_sql_migrations (migration_id, name) VALUES (121, 'GuardDeferredSlashCommandIndex')`;
+        const mixed = yield* history;
+        assert.isTrue(Exit.isFailure(yield* Effect.exit(runMigrations())));
+        assert.deepStrictEqual(yield* history, mixed);
+        yield* sql`DELETE FROM effect_sql_migrations WHERE migration_id IN (119, 121)`;
+        const incomplete = yield* history;
+        assert.isTrue(Exit.isFailure(yield* Effect.exit(runMigrations())));
+        assert.deepStrictEqual(yield* history, incomplete);
+        yield* sql`INSERT INTO effect_sql_migrations (migration_id, name) VALUES (119, 'WorkflowRunSubject')`;
 
-      assert.deepStrictEqual(yield* runMigrations(), [
-        [74, "ScheduledTaskModelSelectionMode"],
-        [121, "GuardDeferredSlashCommandIndex"],
-        [122, "GuardMessageSearchTriggers"],
-        [123, "PeerLinkReachabilityErrors"],
-        [124, "NormalizeCitationSearchText"],
+        if (head >= 121) {
+          yield* sql`ALTER TABLE agent_feedback ADD COLUMN error_code TEXT`;
+          yield* sql`CREATE INDEX agent_feedback_problem_idx ON agent_feedback(subject, created_at)`;
+          yield* sql`INSERT INTO effect_sql_migrations (migration_id, name) VALUES (121, 'AgentFeedbackErrorCode')`;
+        }
+        if (head >= 122) {
+          yield* sql`CREATE TABLE workflow_opened_run_receipts (
+          workflow TEXT NOT NULL,
+          idempotency_key TEXT NOT NULL,
+          PRIMARY KEY (workflow, idempotency_key)
+        ) WITHOUT ROWID`;
+          yield* sql`INSERT INTO workflow_opened_run_receipts VALUES ('workflow', 'receipt')`;
+          yield* sql`INSERT INTO effect_sql_migrations (migration_id, name) VALUES (122, 'WorkflowOpenedRunReceipts')`;
+        }
+
+        if (head >= 121) {
+          const before = yield* history;
+          yield* sql`DROP INDEX agent_feedback_problem_idx`;
+          yield* sql`CREATE INDEX agent_feedback_problem_idx ON agent_feedback(created_at, subject)`;
+          const exit = yield* Effect.exit(runMigrations());
+          assert.isTrue(Exit.isFailure(exit));
+          assert.include(String(exit), "official migration ledger does not match");
+          assert.deepStrictEqual(yield* history, before);
+          yield* sql`DROP INDEX agent_feedback_problem_idx`;
+          yield* sql`CREATE INDEX agent_feedback_problem_idx ON agent_feedback(subject, created_at)`;
+        }
+
+        assert.deepStrictEqual(yield* runMigrations(), [
+          [74, "ScheduledTaskModelSelectionMode"],
+          [121, "GuardDeferredSlashCommandIndex"],
+          [122, "GuardMessageSearchTriggers"],
+          [123, "PeerLinkReachabilityErrors"],
+          [124, "NormalizeCitationSearchText"],
+          [125, "AgentFeedbackErrorCode"],
+          [126, "WorkflowOpenedRunReceipts"],
+        ]);
+        assert.deepStrictEqual(
+          yield* sql`SELECT * FROM workflow_opened_run_receipts`,
+          head >= 122 ? [{ workflow: "workflow", idempotency_key: "receipt" }] : [],
+        );
+        assert.deepStrictEqual(yield* history, migrationManifest);
+        assert.deepStrictEqual(yield* runMigrations(), []);
+      }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
+  );
+
+  it.effect("appends the official schema to Personal 124 and resumes after 125", () =>
+    Effect.gen(function* () {
+      yield* runMigrations({ toMigrationInclusive: 124 });
+      const prefix = yield* history;
+      assert.deepStrictEqual(prefix, migrationManifest.slice(0, 124));
+      assert.deepStrictEqual(yield* runMigrations({ toMigrationInclusive: 125 }), [
+        [125, "AgentFeedbackErrorCode"],
       ]);
+      assert.deepStrictEqual(yield* runMigrations(), [[126, "WorkflowOpenedRunReceipts"]]);
       assert.deepStrictEqual(yield* history, migrationManifest);
       assert.deepStrictEqual(yield* runMigrations(), []);
     }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),

@@ -104,6 +104,20 @@ const {
   };
 });
 
+const openFilePaths = vi.hoisted(() => vi.fn<(path: string) => void>());
+vi.mock(import("./useOpenPullRequestFile"), async (original) => {
+  const { useOpenPullRequestFile } = await original();
+  return {
+    useOpenPullRequestFile: (...args) => {
+      const open = useOpenPullRequestFile(...args);
+      return (path) => {
+        openFilePaths(path);
+        return open(path);
+      };
+    },
+  };
+});
+
 vi.mock(import("~/state/use-atom-command"), async (original) => ({
   ...(await original()),
   useAtomCommand: (() => command) as never,
@@ -606,6 +620,60 @@ it("can show test files again from the narrow Code tab empty state", async () =>
   await expect.element(screen.getByText("1 test file hidden", { exact: true })).toBeVisible();
   await screen.getByRole("button", { name: "Show test files", exact: true }).click();
   await expect.element(screen.getByText("a.test.ts", { exact: true }).first()).toBeVisible();
+});
+
+it("opens and folds only the diff whose title has a leading space", async () => {
+  openFilePaths.mockClear();
+  using fixture = setup(null, {
+    changedFiles: 2,
+    patch: {
+      ...firstPage,
+      patch: [" note.txt", "note.txt"]
+        .map((path) =>
+          [
+            `diff --git a/${path} b/${path}`,
+            "new file mode 100644",
+            "--- /dev/null",
+            `+++ b/${path}`,
+            "@@ -0,0 +1 @@",
+            `+Added ${JSON.stringify(path)}`,
+            "",
+          ].join("\n"),
+        )
+        .join(""),
+    },
+  });
+  const container = document.createElement("div");
+  container.className = "flex h-[700px] w-[900px]";
+  await using screen = await render(fixture.tab(0), { container });
+
+  const toggles = screen.getByRole("button", { name: /^(Expand|Collapse) diff$/ });
+  await expect.element(toggles.nth(0)).toHaveAttribute("aria-expanded", "true");
+  await expect.element(toggles.nth(1)).toHaveAttribute("aria-expanded", "true");
+  const titles = await vi.waitFor(() => {
+    const elements = toggles
+      .elements()
+      .map((toggle) =>
+        toggle.closest("diffs-container")?.shadowRoot?.querySelector<HTMLElement>("[data-title]"),
+      );
+    expect(elements.map((title) => title?.textContent)).toEqual([" note.txt", "note.txt"]);
+    return elements;
+  });
+
+  await act(() => {
+    titles[0]!.dispatchEvent(
+      new MouseEvent("click", { bubbles: true, composed: true, metaKey: true }),
+    );
+  });
+  expect(openFilePaths).toHaveBeenCalledExactlyOnceWith(" note.txt");
+  await expect.element(toggles.nth(0)).toHaveAttribute("aria-expanded", "true");
+
+  await act(() => {
+    titles[0]!.dispatchEvent(new MouseEvent("click", { bubbles: true, composed: true }));
+  });
+
+  await expect.element(toggles.nth(0)).toHaveAttribute("aria-expanded", "false");
+  await expect.element(toggles.nth(1)).toHaveAttribute("aria-expanded", "true");
 });
 
 it("restores saved Viewed folds, follows cleared marks, and allows explicit expansion", async () => {
@@ -1315,10 +1383,18 @@ it("opens the editor action on Command-click without folding the file", async ()
   await using screen = await render(<ToastProvider>{fixture.tab(0)}</ToastProvider>, {
     container: sizedContainer(),
   });
-  const title = screen.getByText("a.ts", { exact: true });
-  await expect.element(title).toBeVisible();
+  const toggle = screen.getByRole("button", { name: "Collapse diff", exact: true });
+  const title = await vi.waitFor(() => {
+    const element = toggle
+      .element()
+      .closest("diffs-container")
+      ?.shadowRoot?.querySelector<HTMLElement>("[data-title]");
+    if (!element) throw new Error("Expected the diff header title");
+    expect(element.textContent).toBe("a.ts");
+    return element;
+  });
   await act(() =>
-    title.element().dispatchEvent(
+    title.dispatchEvent(
       new MouseEvent("click", {
         bubbles: true,
         composed: true,
@@ -1332,9 +1408,7 @@ it("opens the editor action on Command-click without folding the file", async ()
   await expect
     .element(screen.getByRole("button", { name: "Collapse diff", exact: true }))
     .toHaveAttribute("aria-expanded", "true");
-  await act(() =>
-    title.element().dispatchEvent(new MouseEvent("click", { bubbles: true, composed: true })),
-  );
+  await act(() => title.dispatchEvent(new MouseEvent("click", { bubbles: true, composed: true })));
   await expect
     .element(screen.getByRole("button", { name: "Expand diff", exact: true }))
     .toHaveAttribute("aria-expanded", "false");
