@@ -51,6 +51,11 @@ it.effect.each([true, false])("normalizes historical citations with FTS=%s", (wi
       JSON.stringify({ text: "[Assistant quote](t3-citation://v1/invalid)" }),
       "keep invalid",
     );
+    yield* insert(
+      "dot-segment",
+      JSON.stringify({ text: `${quote.replace("thread%3Asource", "%2E")} ${link}` }),
+      "keep historical citation text",
+    );
     yield* insert("c-malformed", '{"text":"t3-citation://', "keep malformed");
     yield* insert("d-plain", JSON.stringify({ text: link }), "keep plain");
     if (withFts) {
@@ -91,6 +96,12 @@ it.effect.each([true, false])("normalizes historical citations with FTS=%s", (wi
     assert.strictEqual(byId.get("a-first")?.search_text, newSearchText);
     assert.strictEqual(byId.get("a-first")?.payload_json, payload);
     assert.strictEqual(byId.get("b-invalid")?.search_text, "keep invalid");
+    assert.strictEqual(byId.get("dot-segment")?.search_text, "keep historical citation text");
+    if (withFts) {
+      assert.deepStrictEqual(yield* matches('"historical citation"'), [
+        { message_id: "dot-segment" },
+      ]);
+    }
     assert.strictEqual(byId.get("c-malformed")?.search_text, "keep malformed");
     assert.strictEqual(byId.get("d-plain")?.search_text, "keep plain");
     assert.deepStrictEqual(applied, [[124, "NormalizeCitationSearchText"]]);

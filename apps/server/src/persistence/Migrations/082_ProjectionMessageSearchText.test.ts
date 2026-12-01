@@ -47,6 +47,7 @@ it.layer(NodeSqliteClient.layer({ filename: ":memory:" }))(
           )
         `;
         yield* insertMessage("quoted", `${quote} quiet silver lantern`);
+        yield* insertMessage("dot-segment", quote.replace("thread%3Aquoted", "%2E%2E"));
         yield* insertMessage("plain", "quiet silver lantern");
         yield* insertMessage("invalid", "[Assistant quote](t3-citation://v1/not-a-citation)");
         yield* insertMessage("unreadable", 20261001);
@@ -79,6 +80,7 @@ it.layer(NodeSqliteClient.layer({ filename: ":memory:" }))(
         }>`SELECT message_id, search_text FROM orchestration_v2_projection_messages`;
         const searchText = new Map(rows.map((row) => [row.message_id, row.search_text]));
         assert.equal(searchText.get("quoted"), `${readable} quiet silver lantern`);
+        assert.isNull(searchText.get("dot-segment"));
         assert.isNull(searchText.get("plain"));
         assert.isNull(searchText.get("invalid"));
         assert.isNull(searchText.get("unreadable"));
@@ -88,8 +90,12 @@ it.layer(NodeSqliteClient.layer({ filename: ":memory:" }))(
         // Messages indexed as stored are indexed again as they read.
         assert.deepEqual(yield* indexed(sql, '"résumé"'), ["accented"]);
         assert.deepEqual(yield* indexed(sql, `"kittiwake's"`), ["accented"]);
-        assert.deepEqual(yield* indexed(sql, '"beacon01"'), []);
-        assert.lengthOf(yield* indexed(sql, '"what are you talking about"'), 502);
+        assert.deepEqual(yield* indexed(sql, '"beacon01"'), ["dot-segment"]);
+        const readableQuoteMatches = yield* indexed(sql, '"what are you talking about"');
+        assert.lengthOf(
+          readableQuoteMatches.filter((id) => id !== "dot-segment"),
+          502,
+        );
       }),
     );
   },

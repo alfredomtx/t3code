@@ -1,5 +1,5 @@
 import {
-  assistantCitationsToPlainText,
+  liveAssistantCitationsToPlainText,
   splitsSurrogatePair,
 } from "@t3tools/shared/assistantCitations";
 import { parseThreadLinkHref } from "@t3tools/shared/threadLinks";
@@ -127,7 +127,7 @@ export function resolveTimelineMinimapPreview(
         userText: markdownMinimapPreview(
           item.userText === null
             ? null
-            : assistantCitationsToPlainText(
+            : liveAssistantCitationsToPlainText(
                 replaceComposerContextReferences(item.userText, (reference) => reference.label),
               ),
         ),

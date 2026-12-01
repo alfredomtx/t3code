@@ -1,6 +1,6 @@
 import type { EnvironmentId, RunId, ThreadId } from "@t3tools/contracts";
 import { msg } from "gt-react-native";
-import { assistantCitationsToPlainText } from "@t3tools/shared/assistantCitations";
+import { liveAssistantCitationsToPlainText } from "@t3tools/shared/assistantCitations";
 import {
   isAttachmentOnlyBootstrapPrompt,
   replaceComposerContextReferences,
@@ -43,7 +43,7 @@ export function resolveThreadQueueRowControls(input: {
     // Editing and sending keep the original text so quoted citations stay linked.
     displayText: isAttachmentOnlyBootstrapPrompt(input.text)
       ? ""
-      : assistantCitationsToPlainText(
+      : liveAssistantCitationsToPlainText(
           composerFileLinksToPlainText(
             replaceComposerContextReferences(input.text, (reference) => reference.label),
           ),

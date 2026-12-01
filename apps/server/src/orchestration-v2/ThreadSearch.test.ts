@@ -381,41 +381,43 @@ it.layer(layerTest)("ThreadSearch", (it) => {
     }),
   );
 
-  it.effect("matches the readable text of quotes and their comments", () =>
-    Effect.gen(function* () {
-      const projections = yield* ProjectionStore.ProjectionStoreV2;
-      const search = yield* ThreadSearch.ThreadSearch;
-      const project = ProjectId.make("project:search-citation");
-      const threadId = ThreadId.make("thread:citation");
-      yield* createProject(project);
-      yield* Effect.forEach(
-        [
-          thread(threadId, project),
-          message(threadId, "citation", "user", `${quote} quiet silver lantern`),
-        ],
-        projections.apply,
-        { discard: true },
-      );
-      const snippets = (query: string) =>
-        Effect.map(search.search({ query }), (result) =>
-          result.matches
-            .filter((match) => match.threadId === threadId)
-            .map((match) => match.snippet),
+  it.effect.each([quote, quote.replace("thread%3Aquoted", "%2E")])(
+    "matches the readable text of quotes and their comments: %s",
+    (marker) =>
+      Effect.gen(function* () {
+        const projections = yield* ProjectionStore.ProjectionStoreV2;
+        const search = yield* ThreadSearch.ThreadSearch;
+        const project = ProjectId.make("project:search-citation");
+        const threadId = ThreadId.make("thread:citation");
+        yield* createProject(project);
+        yield* Effect.forEach(
+          [
+            thread(threadId, project),
+            message(threadId, "citation", "user", `${marker} quiet silver lantern`),
+          ],
+          projections.apply,
+          { discard: true },
         );
+        const snippets = (query: string) =>
+          Effect.map(search.search({ query }), (result) =>
+            result.matches
+              .filter((match) => match.threadId === threadId)
+              .map((match) => match.snippet),
+          );
 
-      const readable =
-        "A lighthouse guides ships safely through the darkness. Comment: what are you talking about quiet silver lantern";
-      assert.deepEqual(yield* snippets("what are you talking about"), [
-        `…${readable.slice(readable.indexOf("the darkness"))}`,
-      ]);
-      assert.deepEqual(yield* snippets("ships safely through"), [readable]);
-      assert.deepEqual(yield* snippets("beacon01"), []);
-      assert.deepEqual(yield* snippets("harbor"), []);
+        const readable =
+          "A lighthouse guides ships safely through the darkness. Comment: what are you talking about quiet silver lantern";
+        assert.deepEqual(yield* snippets("what are you talking about"), [
+          `…${readable.slice(readable.indexOf("the darkness"))}`,
+        ]);
+        assert.deepEqual(yield* snippets("ships safely through"), [readable]);
+        assert.deepEqual(yield* snippets("beacon01"), []);
+        assert.deepEqual(yield* snippets("harbor"), []);
 
-      yield* projections.apply(message(threadId, "citation", "user", "quiet silver lantern"));
-      assert.deepEqual(yield* snippets("what are you talking about"), []);
-      assert.deepEqual(yield* snippets("lantern"), ["quiet silver lantern"]);
-    }),
+        yield* projections.apply(message(threadId, "citation", "user", "quiet silver lantern"));
+        assert.deepEqual(yield* snippets("what are you talking about"), []);
+        assert.deepEqual(yield* snippets("lantern"), ["quiet silver lantern"]);
+      }),
   );
 
   it.effect("finds accented, CJK, and apostrophe words of a quote through the index", () =>

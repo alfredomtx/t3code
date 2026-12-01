@@ -56,13 +56,19 @@ export function formatAssistantCitationHref(citation: AssistantCitation): string
 }
 
 export function parseAssistantCitationHref(href: string): AssistantCitation | null {
+  return parseCitationHref(href, false);
+}
+
+function parseCitationHref(href: string, canonicalPath: boolean): AssistantCitation | null {
   if (!href.startsWith(CITATION_HREF_PREFIX) || href.length > MAX_CITATION_HREF_LENGTH) {
     return null;
   }
   try {
     const url = new URL(href);
     // URL canonicalizes "." and ".." path segments, which are valid IDs.
-    const parts = href.slice(CITATION_HREF_PREFIX.length).split("?", 1)[0]!.split("/");
+    const parts = canonicalPath
+      ? url.pathname.slice(1).split("/")
+      : href.slice(CITATION_HREF_PREFIX.length).split("?", 1)[0]!.split("/");
     if (
       url.protocol !== CITATION_PROTOCOL ||
       url.hostname !== "v1" ||
@@ -136,9 +142,18 @@ export function collectAssistantCitations(text: string) {
   return citations;
 }
 
+// Published migrations 82 and 124 use the original URL path rules.
 export function assistantCitationsToPlainText(prompt: string): string {
+  return expandCitationText(prompt, true);
+}
+
+export function liveAssistantCitationsToPlainText(prompt: string): string {
+  return expandCitationText(prompt, false);
+}
+
+function expandCitationText(prompt: string, canonicalPath: boolean): string {
   return prompt.replace(CITATION_LINK, (source: string, href: string) => {
-    const citation = parseAssistantCitationHref(href);
+    const citation = parseCitationHref(href, canonicalPath);
     if (!citation) return source;
     return citation.comment === undefined
       ? citation.text

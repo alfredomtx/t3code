@@ -5,7 +5,7 @@ import {
 } from "@t3tools/client-runtime/state/runtime";
 import { deriveThreadQueueWorkflowState } from "@t3tools/client-runtime/state/thread-workflows";
 import {
-  assistantCitationsToPlainText,
+  liveAssistantCitationsToPlainText,
   collectAssistantCitations,
 } from "@t3tools/shared/assistantCitations";
 import { isSlashCommand } from "@t3tools/shared/composerTrigger";
@@ -517,7 +517,7 @@ function QueuedMessage(props: {
   const senderTitle = senderShell?.title.trim() || props.message?.linkedSender?.title.trim();
   const summaryText =
     attribution === "automation" || attribution === "agent"
-      ? assistantCitationsToPlainText(props.previewText).trim()
+      ? liveAssistantCitationsToPlainText(props.previewText).trim()
       : "";
   const fold =
     attribution === "automation"

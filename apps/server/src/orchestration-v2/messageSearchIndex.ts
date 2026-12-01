@@ -1,4 +1,7 @@
-import { assistantCitationsToPlainText } from "@t3tools/shared/assistantCitations";
+import {
+  assistantCitationsToPlainText,
+  liveAssistantCitationsToPlainText,
+} from "@t3tools/shared/assistantCitations";
 import { ATTACHMENT_ONLY_BOOTSTRAP_PROMPT } from "@t3tools/shared/composerContextReferences";
 import * as Effect from "effect/Effect";
 import type * as SqlClient from "effect/sql/SqlClient";
@@ -63,17 +66,20 @@ export const MARKDOWN_LINK =
  * percent-encoded link replaced by its words and comment. NULL when that is
  * the stored text, so most messages store nothing extra.
  */
-export const readableSearchText = (text: string) => {
-  const readable = assistantCitationsToPlainText(text).replace(
-    MARKDOWN_LINK,
-    (link, _open: string, label: string) => {
-      const decoded = label.replace(
-        /\\([\\*_~&])|&#9(1|3);/g,
-        (_match, escaped?: string, code?: string) => escaped ?? (code === "1" ? "[" : "]"),
-      );
-      return decoded === label ? link : decoded;
-    },
-  );
+export const readableSearchText = (text: string) =>
+  normalizeSearchText(assistantCitationsToPlainText, text);
+
+export const liveReadableSearchText = (text: string) =>
+  normalizeSearchText(liveAssistantCitationsToPlainText, text);
+
+const normalizeSearchText = (plainText: (text: string) => string, text: string) => {
+  const readable = plainText(text).replace(MARKDOWN_LINK, (link, _open: string, label: string) => {
+    const decoded = label.replace(
+      /\\([\\*_~&])|&#9(1|3);/g,
+      (_match, escaped?: string, code?: string) => escaped ?? (code === "1" ? "[" : "]"),
+    );
+    return decoded === label ? link : decoded;
+  });
   return readable === text ? null : readable;
 };
 
