@@ -1209,6 +1209,7 @@ export function PullRequestDetailPanel({
       return;
     }
     setHandoff(kind);
+    let cancelled = false;
     const toastId = toastManager.add({
       type: "loading",
       title: m(
@@ -1217,6 +1218,9 @@ export function PullRequestDetailPanel({
           { term: changeRequestTermKind(terminology) },
         ),
       ),
+      onClose: () => {
+        cancelled = true;
+      },
     });
     const projectRef = scopeProjectRef(
       actingEnvironmentId,
@@ -1227,6 +1231,10 @@ export function PullRequestDetailPanel({
       (session) => session,
       () => null,
     );
+    if (cancelled) {
+      setHandoff(null);
+      return;
+    }
     if (opened === null) {
       setHandoff(null);
       toastManager.update(toastId, {
@@ -1244,10 +1252,11 @@ export function PullRequestDetailPanel({
         mode,
         threadId: opened.threadId,
       }),
+      () => cancelled,
     );
     setHandoff(null);
-    if (prepared._tag === "Cancelled") {
-      toastManager.close(toastId);
+    if (cancelled || prepared._tag === "Cancelled") {
+      if (!cancelled) toastManager.close(toastId);
       return;
     }
     if (prepared._tag === "Failure") {
