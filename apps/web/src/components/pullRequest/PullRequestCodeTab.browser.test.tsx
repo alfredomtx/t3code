@@ -645,7 +645,7 @@ it("opens and folds only the diff whose title has a leading space", async () => 
   });
   const container = document.createElement("div");
   container.className = "flex h-[700px] w-[900px]";
-  await using screen = await render(fixture.tab(0), { container });
+  await using screen = await render(<ToastProvider>{fixture.tab(0)}</ToastProvider>, { container });
 
   const toggles = screen.getByRole("button", { name: /^(Expand|Collapse) diff$/ });
   await expect.element(toggles.nth(0)).toHaveAttribute("aria-expanded", "true");
@@ -666,6 +666,9 @@ it("opens and folds only the diff whose title has a leading space", async () => 
     );
   });
   expect(openFilePaths).toHaveBeenCalledExactlyOnceWith(" note.txt");
+  await expect
+    .element(page.getByText("Check out feature locally before opening this file.", { exact: true }))
+    .toBeVisible();
   await expect.element(toggles.nth(0)).toHaveAttribute("aria-expanded", "true");
 
   await act(() => {
@@ -1393,6 +1396,10 @@ it("opens the editor action on Command-click without folding the file", async ()
     expect(element.textContent).toBe("a.ts");
     return element;
   });
+  const checkoutError = page.getByText("Check out feature locally before opening this file.", {
+    exact: true,
+  });
+  await expect.element(checkoutError).not.toBeInTheDocument();
   await act(() =>
     title.dispatchEvent(
       new MouseEvent("click", {
@@ -1402,9 +1409,7 @@ it("opens the editor action on Command-click without folding the file", async ()
       }),
     ),
   );
-  await expect
-    .element(page.getByText("Check out feature locally before opening this file."))
-    .toBeVisible();
+  await expect.element(checkoutError).toBeVisible();
   await expect
     .element(screen.getByRole("button", { name: "Collapse diff", exact: true }))
     .toHaveAttribute("aria-expanded", "true");
