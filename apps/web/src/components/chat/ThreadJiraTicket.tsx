@@ -57,7 +57,7 @@ export function ThreadJiraTicketBadge({
             render={
               <button
                 type="button"
-                aria-label={gt("Open Jira ticket {key}", { key: ticket.key })}
+                aria-label={gt`Open Jira ticket ${{ key: ticket.key }}`}
                 onPointerDown={(event) => event.stopPropagation()}
                 onClick={(event) => {
                   event.stopPropagation();
@@ -65,7 +65,7 @@ export function ThreadJiraTicketBadge({
                   void openLink(ticket.url, { event }).catch((error: unknown) => {
                     toastManager.add({
                       type: "error",
-                      title: gt("Could not open Jira ticket"),
+                      title: gt`Could not open Jira ticket`,
                       description: error instanceof Error ? error.message : String(error),
                     });
                   });
@@ -119,7 +119,7 @@ export function ThreadJiraTicketLinkAction({
   const reportFailure = (failure: unknown) => {
     toastManager.add({
       type: "error",
-      title: gt("Could not save Jira ticket."),
+      title: gt`Could not save Jira ticket.`,
       description: failure instanceof Error ? failure.message : undefined,
     });
   };
@@ -128,10 +128,7 @@ export function ThreadJiraTicketLinkAction({
     if (!current || current.linkedJiraTicket?.url === ticket.url) return;
     if (current.linkedJiraTicket) {
       const confirmed = await requestConfirmDialog(
-        gt("Replace {current} with {next} on this thread?", {
-          current: current.linkedJiraTicket.key,
-          next: ticket.key,
-        }),
+        gt`Replace ${{ current: current.linkedJiraTicket.key }} with ${{ next: ticket.key }} on this thread?`,
       );
       if (!confirmed) return;
     }
@@ -146,7 +143,7 @@ export function ThreadJiraTicketLinkAction({
     }
   };
 
-  const label = gt("Link to thread");
+  const label = gt`Link to thread`;
   return (
     <Tooltip>
       <TooltipTrigger
@@ -213,7 +210,7 @@ function JiraTicketDialog({ threadRef }: { threadRef: ScopedThreadRef }) {
     if (result._tag === "Success") close();
     else if (!isAtomCommandInterrupted(result)) {
       const failure = squashAtomCommandFailure(result);
-      setError(failure instanceof Error ? failure.message : gt("Could not save Jira ticket."));
+      setError(failure instanceof Error ? failure.message : gt`Could not save Jira ticket.`);
     }
   };
   return (
@@ -242,9 +239,7 @@ function JiraTicketDialog({ threadRef }: { threadRef: ScopedThreadRef }) {
               if (parsed) void save(parsed);
               else
                 setError(
-                  gt("Paste an HTTPS Jira ticket URL such as {example}.", {
-                    example: "https://your-site.atlassian.net/browse/CRM-123",
-                  }),
+                  gt`Paste an HTTPS Jira ticket URL such as ${{ example: "https://your-site.atlassian.net/browse/CRM-123" }}.`,
                 );
             }}
           >

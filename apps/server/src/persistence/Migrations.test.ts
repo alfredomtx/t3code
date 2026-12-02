@@ -18,6 +18,9 @@ import {
 import * as DatabaseMigrationProgress from "./DatabaseMigrationProgress.ts";
 
 import { migrationManifest, runMigrations } from "./Migrations.ts";
+import WorkflowRunTagIndex from "./Migrations/127_WorkflowRunTagIndex.ts";
+import PullRequestThreadIndex from "./Migrations/128_PullRequestThreadIndex.ts";
+import WorkflowRunReferenceLookup from "./Migrations/129_WorkflowRunReferenceLookup.ts";
 import ExcludeAttachmentPlaceholders from "./Migrations/075_ExcludeAttachmentPlaceholdersFromSearch.ts";
 import SubagentDeliveryState from "./Migrations/076_SubagentDeliveryState.ts";
 import ProjectPinArchive from "./Migrations/077_ProjectionProjectsPinArchive.ts";
@@ -151,7 +154,7 @@ describe("runMigrations", () => {
     }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
   );
 
-  it.effect.each([120, 121, 122])(
+  it.effect.each([120, 121, 122, 123, 124, 125])(
     "upgrades official tail through %s after the Personal repairs",
     (head) =>
       Effect.gen(function* () {
@@ -186,6 +189,40 @@ describe("runMigrations", () => {
           yield* sql`INSERT INTO effect_sql_migrations (migration_id, name) VALUES (122, 'WorkflowOpenedRunReceipts')`;
         }
 
+        if (head >= 123) {
+          yield* WorkflowRunTagIndex;
+          yield* sql`INSERT INTO effect_sql_migrations (migration_id, name) VALUES (123, 'WorkflowRunTagIndex')`;
+        }
+        if (head >= 124) {
+          yield* PullRequestThreadIndex;
+          yield* sql`INSERT INTO effect_sql_migrations (migration_id, name) VALUES (124, 'PullRequestThreadIndex')`;
+        }
+        if (head >= 124) {
+          const before = yield* history;
+          yield* sql`DROP INDEX orchestration_v2_projection_threads_pull_requests_idx`;
+          yield* sql`
+            CREATE INDEX orchestration_v2_projection_threads_pull_requests_idx
+            ON orchestration_v2_projection_threads(updated_at, thread_id, archived_at)
+            WHERE deleted_at IS NULL
+              AND (CASE WHEN json_valid(payload_json) THEN json_type(payload_json, '$.pull Requests[0]') END) IS NOT NULL
+          `;
+          assert.isTrue(Exit.isFailure(yield* Effect.exit(runMigrations())));
+          assert.deepStrictEqual(yield* history, before);
+          yield* sql`DROP INDEX orchestration_v2_projection_threads_pull_requests_idx`;
+          yield* PullRequestThreadIndex;
+        }
+        if (head >= 125) {
+          yield* WorkflowRunReferenceLookup;
+          yield* sql`INSERT INTO effect_sql_migrations (migration_id, name) VALUES (125, 'WorkflowRunReferenceLookup')`;
+        }
+        if (head >= 125) {
+          const before = yield* history;
+          yield* sql`DROP INDEX workflow_run_references_url`;
+          assert.isTrue(Exit.isFailure(yield* Effect.exit(runMigrations())));
+          assert.deepStrictEqual(yield* history, before);
+          yield* WorkflowRunReferenceLookup;
+        }
+
         if (head >= 121) {
           const before = yield* history;
           yield* sql`DROP INDEX agent_feedback_problem_idx`;
@@ -206,6 +243,9 @@ describe("runMigrations", () => {
           [124, "NormalizeCitationSearchText"],
           [125, "AgentFeedbackErrorCode"],
           [126, "WorkflowOpenedRunReceipts"],
+          [127, "WorkflowRunTagIndex"],
+          [128, "PullRequestThreadIndex"],
+          [129, "WorkflowRunReferenceLookup"],
         ]);
         assert.deepStrictEqual(
           yield* sql`SELECT * FROM workflow_opened_run_receipts`,
@@ -224,8 +264,34 @@ describe("runMigrations", () => {
       assert.deepStrictEqual(yield* runMigrations({ toMigrationInclusive: 125 }), [
         [125, "AgentFeedbackErrorCode"],
       ]);
-      assert.deepStrictEqual(yield* runMigrations(), [[126, "WorkflowOpenedRunReceipts"]]);
+      assert.deepStrictEqual(yield* runMigrations(), migrationManifest.slice(125));
       assert.deepStrictEqual(yield* history, migrationManifest);
+      assert.deepStrictEqual(yield* runMigrations(), []);
+    }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
+  );
+
+  it.effect("appends the new indexes to an existing Personal 126 database", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      yield* runMigrations({ toMigrationInclusive: 126 });
+      assert.deepStrictEqual(yield* history, migrationManifest.slice(0, 126));
+      assert.deepStrictEqual(yield* runMigrations(), migrationManifest.slice(126));
+      assert.deepStrictEqual(yield* history, migrationManifest);
+      const indexes = yield* sql<{ readonly name: string }>`
+        SELECT name FROM sqlite_schema WHERE type = 'index' AND name IN (
+          'workflow_runs_status_tags', 'orchestration_v2_projection_threads_pull_requests_idx',
+          'workflow_run_references_key', 'workflow_run_references_url'
+        ) ORDER BY name
+      `;
+      assert.deepStrictEqual(
+        indexes.map(({ name }) => name),
+        [
+          "orchestration_v2_projection_threads_pull_requests_idx",
+          "workflow_run_references_key",
+          "workflow_run_references_url",
+          "workflow_runs_status_tags",
+        ],
+      );
       assert.deepStrictEqual(yield* runMigrations(), []);
     }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
   );

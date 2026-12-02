@@ -48,6 +48,9 @@ it.effect("appends upstream migrations after published Personal migration 108", 
       [124, "NormalizeCitationSearchText"],
       [125, "AgentFeedbackErrorCode"],
       [126, "WorkflowOpenedRunReceipts"],
+      [127, "WorkflowRunTagIndex"],
+      [128, "PullRequestThreadIndex"],
+      [129, "WorkflowRunReferenceLookup"],
     ]);
     assert.deepStrictEqual(yield* runMigrations(), []);
   }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
@@ -133,6 +136,9 @@ describe("V2 preview upgrade", () => {
         [124, "NormalizeCitationSearchText"],
         [125, "AgentFeedbackErrorCode"],
         [126, "WorkflowOpenedRunReceipts"],
+        [127, "WorkflowRunTagIndex"],
+        [128, "PullRequestThreadIndex"],
+        [129, "WorkflowRunReferenceLookup"],
       ]);
       assert.deepStrictEqual(yield* runMigrations(), []);
       assert.deepStrictEqual(yield* sql`SELECT * FROM orchestration_v2_legacy_imports`, imports);
@@ -282,6 +288,9 @@ describe("V2 preview upgrade", () => {
         [124, "NormalizeCitationSearchText"],
         [125, "AgentFeedbackErrorCode"],
         [126, "WorkflowOpenedRunReceipts"],
+        [127, "WorkflowRunTagIndex"],
+        [128, "PullRequestThreadIndex"],
+        [129, "WorkflowRunReferenceLookup"],
       ]);
     }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
   );

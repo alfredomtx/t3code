@@ -1,5 +1,5 @@
 import type { PullRequestGrowthPoint } from "@t3tools/contracts";
-import { T, useGT } from "gt-react";
+import { T, useGT, part, plural } from "gt-react";
 
 import { Button } from "../ui/button";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
@@ -43,8 +43,8 @@ function GrowthChart({
       className="min-w-0"
       aria-label={
         metric === "files"
-          ? gt("Changed files after each commit")
-          : gt("Changed lines after each commit")
+          ? gt`Changed files after each commit`
+          : gt`Changed lines after each commit`
       }
     >
       <h4 className="text-xs font-medium">
@@ -79,14 +79,9 @@ function GrowthChart({
               />
             </svg>
             {plot.map(({ point, x, y, label }, index) => {
-              const commit = gt("Commit {sha}", { sha: point.oid.slice(0, 7) });
-              const files = gt("{count, plural, one {{count} file} other {{count} files}}", {
-                count: point.changedFiles,
-              });
-              const lines = gt("{additions} additions, {deletions} deletions", {
-                additions: point.additions.toLocaleString(),
-                deletions: point.deletions.toLocaleString(),
-              });
+              const commit = gt`Commit ${{ sha: point.oid.slice(0, 7) }}`;
+              const files = gt`${plural({ count: point.changedFiles }, { one: part`${{ count: point.changedFiles }} file`, other: part`${{ count: point.changedFiles }} files` })}`;
+              const lines = gt`${{ additions: point.additions.toLocaleString() }} additions, ${{ deletions: point.deletions.toLocaleString() }} deletions`;
               return (
                 <SharedTooltipTrigger
                   key={point.oid}
@@ -136,24 +131,15 @@ function GrowthChart({
           <span className="flex flex-wrap items-baseline gap-x-1.5 text-xs">
             <strong className="font-medium">
               {metric === "files"
-                ? gt(
-                    "{count, plural, one {Biggest jump +{formatted} file} other {Biggest jump +{formatted} files}}",
-                    { count: jump.delta, formatted: jump.delta.toLocaleString() },
-                  )
-                : gt(
-                    "{count, plural, one {Biggest jump +{formatted} line} other {Biggest jump +{formatted} lines}}",
-                    { count: jump.delta, formatted: jump.delta.toLocaleString() },
-                  )}
+                ? gt`${plural({ count: jump.delta }, { one: part`Biggest jump +${{ formatted: jump.delta.toLocaleString() }} file`, other: part`Biggest jump +${{ formatted: jump.delta.toLocaleString() }} files` })}`
+                : gt`${plural({ count: jump.delta }, { one: part`Biggest jump +${{ formatted: jump.delta.toLocaleString() }} line`, other: part`Biggest jump +${{ formatted: jump.delta.toLocaleString() }} lines` })}`}
             </strong>
             <span className="text-muted-foreground">
-              {gt("{before} to {after}", {
-                before: jump.before.toLocaleString(),
-                after: jump.after.toLocaleString(),
-              })}
+              {gt`${{ before: jump.before.toLocaleString() }} to ${{ after: jump.after.toLocaleString() }}`}
             </span>
           </span>
           <Button size="xs" variant="ghost-muted" onClick={() => onOpenCommit(jumpCommit.oid)}>
-            {gt("View {commit} in Code", { commit: jumpCommit.oid.slice(0, 7) })}
+            {gt`View ${{ commit: jumpCommit.oid.slice(0, 7) }} in Code`}
           </Button>
         </div>
       ) : (
@@ -177,7 +163,7 @@ export function PullRequestGrowthCard({
   const gt = useGT();
   return (
     <section
-      aria-label={gt("PR growth")}
+      aria-label={gt`PR growth`}
       className="@container rounded-lg border border-border/60 px-3 py-2.5"
     >
       <h3 className="text-sm font-medium">

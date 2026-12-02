@@ -140,6 +140,9 @@ import Migration0123 from "./Migrations/123_PeerLinkReachabilityErrors.ts";
 import Migration0124 from "./Migrations/124_NormalizeCitationSearchText.ts";
 import Migration0125 from "./Migrations/125_AgentFeedbackErrorCode.ts";
 import Migration0126 from "./Migrations/126_WorkflowOpenedRunReceipts.ts";
+import Migration0127 from "./Migrations/127_WorkflowRunTagIndex.ts";
+import Migration0128 from "./Migrations/128_PullRequestThreadIndex.ts";
+import Migration0129 from "./Migrations/129_WorkflowRunReferenceLookup.ts";
 
 const migrationEntries = [
   [1, "OrchestrationEvents", Migration0001],
@@ -269,6 +272,9 @@ const migrationEntries = [
   [124, "NormalizeCitationSearchText", Migration0124],
   [125, "AgentFeedbackErrorCode", Migration0125],
   [126, "WorkflowOpenedRunReceipts", Migration0126],
+  [127, "WorkflowRunTagIndex", Migration0127],
+  [128, "PullRequestThreadIndex", Migration0128],
+  [129, "WorkflowRunReferenceLookup", Migration0129],
 ] as const;
 
 export const migrationManifest = migrationEntries.map(([id, name]) => [id, name] as const);
@@ -289,6 +295,9 @@ const officialReplayNames: ReadonlyMap<number, string> = new Map([
   [120, "PeerLinkReachabilityErrors"],
   [121, "AgentFeedbackErrorCode"],
   [122, "WorkflowOpenedRunReceipts"],
+  [123, "WorkflowRunTagIndex"],
+  [124, "PullRequestThreadIndex"],
+  [125, "WorkflowRunReferenceLookup"],
 ]);
 const isOfficialReplayMigration = (id: number, name: string) =>
   officialReplayNames.get(id) === name;
@@ -369,9 +378,15 @@ const validateOfficialReplaySchema = Effect.fn("validateOfficialReplaySchema")(f
   `;
   const ddl = yield* sql<{ readonly name: string; readonly sql: string }>`
     SELECT name, sql FROM sqlite_schema
-    WHERE name IN ('agent_feedback_problem_idx', 'workflow_opened_run_receipts')
+    WHERE name IN (
+      'agent_feedback_problem_idx', 'workflow_opened_run_receipts', 'workflow_runs_status_tags',
+      'orchestration_v2_projection_threads_pull_requests_idx',
+      'workflow_run_references_key', 'workflow_run_references_url'
+    )
   `;
-  const schema = new Map(ddl.map(({ name, sql }) => [name, sql.replace(/\s/g, "")]));
+  const normalizeDdl = (text: string) =>
+    text.replace(/'(?:''|[^'])*'|\s+/g, (part) => (part.startsWith("'") ? part : ""));
+  const schema = new Map(ddl.map(({ name, sql }) => [name, normalizeDdl(sql)]));
   const feedbackMatches =
     column.length === 1 &&
     schema.get("agent_feedback_problem_idx") ===
@@ -380,11 +395,35 @@ const validateOfficialReplaySchema = Effect.fn("validateOfficialReplaySchema")(f
     !isOfficialReplayMigration(122, names.get(122) ?? "") ||
     schema.get("workflow_opened_run_receipts") ===
       "CREATETABLEworkflow_opened_run_receipts(workflowTEXTNOTNULL,idempotency_keyTEXTNOTNULL,PRIMARYKEY(workflow,idempotency_key))WITHOUTROWID";
-  if (!feedbackMatches || !receiptsMatch) {
+  const indexMatches = (id: number, name: string, expected: string) =>
+    !isOfficialReplayMigration(id, names.get(id) ?? "") ||
+    schema.get(name) === normalizeDdl(expected);
+  const indexesMatch =
+    indexMatches(
+      123,
+      "workflow_runs_status_tags",
+      "CREATE INDEX workflow_runs_status_tags ON workflow_runs (status, started_at, tags_json)",
+    ) &&
+    indexMatches(
+      124,
+      "orchestration_v2_projection_threads_pull_requests_idx",
+      "CREATE INDEX orchestration_v2_projection_threads_pull_requests_idx ON orchestration_v2_projection_threads(updated_at, thread_id, archived_at) WHERE deleted_at IS NULL AND (CASE WHEN json_valid(payload_json) THEN json_type(payload_json, '$.pullRequests[0]') END) IS NOT NULL",
+    ) &&
+    indexMatches(
+      125,
+      "workflow_run_references_key",
+      "CREATE INDEX workflow_run_references_key ON workflow_run_references (key)",
+    ) &&
+    indexMatches(
+      125,
+      "workflow_run_references_url",
+      "CREATE INDEX workflow_run_references_url ON workflow_run_references (url) WHERE url IS NOT NULL",
+    );
+  if (!feedbackMatches || !receiptsMatch || !indexesMatch) {
     return yield* new Migrator.MigrationError({
       kind: "BadState",
       message:
-        "The official migration ledger does not match the agent feedback or workflow receipt schema.",
+        "The official migration ledger does not match the agent feedback, workflow receipt, or appended index schema.",
     });
   }
 });

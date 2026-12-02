@@ -45,7 +45,7 @@ export function PullRequestRerequestReview({
       candidate.login.toLowerCase() === actor.login.toLowerCase(),
   );
   if (requested) {
-    const label = gt("Review requested from @{login}", { login: actor.login });
+    const label = gt`Review requested from @${{ login: actor.login }}`;
     return (
       <SharedTooltipTrigger
         label={label}
@@ -56,7 +56,7 @@ export function PullRequestRerequestReview({
     );
   }
 
-  const label = gt("Re-request review from @{login}", { login: actor.login });
+  const label = gt`Re-request review from @${{ login: actor.login }}`;
   return (
     <SharedTooltipTrigger
       label={label}
@@ -82,7 +82,7 @@ export function PullRequestRerequestReview({
             if (result._tag !== "Success") {
               toastManager.add({
                 type: "error",
-                title: gt("Could not ask {logins} for a review", { logins: actor.login }),
+                title: gt`Could not ask ${{ logins: actor.login }} for a review`,
                 description: readableFailure(
                   squashAtomCommandFailure(result),
                   m(msg("The environment request failed.")),

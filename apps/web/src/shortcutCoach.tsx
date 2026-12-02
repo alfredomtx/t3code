@@ -218,11 +218,11 @@ export function useShortcutCoach(
         title: commandLabel(command),
         description:
           shortcut.kind === "assigned"
-            ? gt("Next time, use {shortcut}.", { shortcut: shortcut.label })
-            : gt("No shortcut assigned."),
+            ? gt`Next time, use ${{ shortcut: shortcut.label }}.`
+            : gt`No shortcut assigned.`,
         timeout: 6000,
         actionProps: {
-          children: shortcut.kind === "assigned" ? gt("Change shortcut") : gt("Assign shortcut"),
+          children: shortcut.kind === "assigned" ? gt`Change shortcut` : gt`Assign shortcut`,
           disabled: captured.source === null,
           onClick: () => {
             if (captured.source === null) return;
@@ -243,7 +243,7 @@ export function useShortcutCoach(
           additionalActions: [
             {
               id: "suppress",
-              props: { children: gt("Do not remind me"), onClick: () => suppress(command) },
+              props: { children: gt`Do not remind me`, onClick: () => suppress(command) },
             },
           ],
         },

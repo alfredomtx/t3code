@@ -1,5 +1,5 @@
 import { useId, useState } from "react";
-import { T, useGT } from "gt-react";
+import { T, useGT, part, plural } from "gt-react";
 import { BookOpenIcon, ChevronDownIcon } from "lucide-react";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { RelativeTime } from "../RelativeTime";
@@ -46,7 +46,7 @@ export function SessionSkillsList({
   const gt = useGT();
   const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
   return (
-    <ThreadDetailsSection headingId={id} title={gt("Session skills")} showHeading={false}>
+    <ThreadDetailsSection headingId={id} title={gt`Session skills`} showHeading={false}>
       <div>
         <ThreadDetailsControl
           aria-expanded={expanded}
@@ -58,7 +58,7 @@ export function SessionSkillsList({
             <T>Session skills</T>
           </span>
           <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
-            {gt("{count, plural, one {# skill} other {# skills}}", { count: skills.length })}
+            {gt`${plural({ count: skills.length }, { one: part`${{ count: skills.length }} skill`, other: part`${{ count: skills.length }} skills` })}`}
           </span>
           <ChevronDownIcon
             aria-hidden
