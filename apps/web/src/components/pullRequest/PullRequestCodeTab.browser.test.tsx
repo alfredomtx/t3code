@@ -11,7 +11,7 @@ import {
   type PullRequestDiffResult,
   type PullRequestFilesViewedResult,
 } from "@t3tools/contracts";
-import { expect, it, vi } from "vite-plus/test";
+import { expect, it, onTestFinished, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 
 import "~/index.css";
@@ -1060,6 +1060,45 @@ it("keeps a later test file folded by hand through a refresh and bulk toggles wh
 
   await expect.element(screen.getByText("4 files", { exact: true })).toBeVisible();
   await expect.element(await diffToggle("late.test.ts")).toHaveAttribute("aria-expanded", "false");
+});
+
+it("shows the age of each commit but not the aggregate diff in the commit picker", async () => {
+  using fixture = setup();
+  onTestFinished(() => {
+    vi.useRealTimers();
+  });
+  vi.setSystemTime(new Date("2026-12-02T18:00:00Z"));
+  await using screen = await render(
+    fixture.tab(0, {
+      detail: {
+        ...detail,
+        commits: [
+          {
+            oid: "aaaaaaa0",
+            messageHeadline: "Older commit",
+            committedDate: "2026-11-30T06:00:00Z",
+          },
+          {
+            oid: "bbbbbbb0",
+            messageHeadline: "Recent commit",
+            committedDate: "2026-12-02T15:30:00Z",
+          },
+        ],
+      },
+    }),
+    { container: sizedContainer() },
+  );
+
+  screen.getByRole("button", { name: "Diff scope: All commits" }).element().focus();
+  await userEvent.keyboard("{Enter}");
+  const menu = page.getByRole("menu");
+  const recentRow = menu.getByRole("menuitemradio", { name: /Recent commit/ });
+  const olderRow = menu.getByRole("menuitemradio", { name: /Older commit/ });
+  await expect.element(recentRow.getByText("2h ago", { exact: true })).toBeVisible();
+  await expect.element(olderRow.getByText("2d ago", { exact: true })).toBeVisible();
+  await expect
+    .element(menu.getByRole("menuitemradio", { name: "All commits", exact: true }))
+    .toBeVisible();
 });
 
 it("never requests the diff of a selected commit the pull request no longer has", async () => {

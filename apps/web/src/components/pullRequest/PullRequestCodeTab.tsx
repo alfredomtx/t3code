@@ -125,6 +125,7 @@ import { DiffCommentAnnotation } from "../diffs/DiffCommentAnnotation";
 import { DiffFileTree } from "../diffs/DiffFileTree";
 import { getDiffHeaderFileKey } from "../diffs/diffHeaderClick";
 import { FileExplorerPane } from "../files/FileExplorerPane";
+import { RelativeTime } from "../RelativeTime";
 import { useCodeViewFileReveal } from "../diffs/useCodeViewFileReveal";
 import { useHideTestFiles } from "../diffs/useHideTestFiles";
 import { diffFileTreeEntries } from "../diffs/diffFileTree.logic";
@@ -1788,7 +1789,7 @@ function PullRequestCodeTab({
                   const growth = growthByCommit.get(entry.oid);
                   return (
                     <DropdownMenuRadioItem key={entry.oid} value={entry.oid} closeOnClick>
-                      <span className="flex items-center gap-2">
+                      <span className="flex min-w-0 flex-1 items-center gap-2">
                         <SharedTooltipTrigger
                           render={<span className="min-w-0 truncate">{entry.messageHeadline}</span>}
                           label={entry.messageHeadline}
@@ -1805,6 +1806,12 @@ function PullRequestCodeTab({
                           ) : null}
                           {entry.oid.slice(0, 7)}
                         </span>
+                        <time
+                          className="shrink-0 whitespace-nowrap text-xs text-muted-foreground"
+                          dateTime={entry.committedDate}
+                        >
+                          <RelativeTime timestamp={entry.committedDate} />
+                        </time>
                       </span>
                     </DropdownMenuRadioItem>
                   );
