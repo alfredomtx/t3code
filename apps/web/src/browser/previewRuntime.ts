@@ -48,12 +48,15 @@ export function alternatePreviewRuntime(
   primaryEnvironmentId: EnvironmentId | null,
   serverBrowser: boolean,
   desktopLoadsLoopback: boolean,
-  snapshot: Pick<PreviewSessionSnapshot, "runtime"> | null | undefined,
+  snapshot: Pick<PreviewSessionSnapshot, "runtime" | "headless"> | null | undefined,
 ): PreviewRuntime | null {
   if (!snapshot || !serverBrowser || !isPreviewSupportedInRuntime()) return null;
-  if (environmentId === primaryEnvironmentId) return null;
-  if (snapshot.runtime === "server") return desktopLoadsLoopback ? "desktop" : null;
-  return "server";
+  const primary = environmentId === primaryEnvironmentId;
+  if (snapshot.runtime === "server") {
+    // A headless tab cannot use the desktop permission prompts needed for local sign-in apps.
+    return desktopLoadsLoopback && (!primary || snapshot.headless) ? "desktop" : null;
+  }
+  return primary ? null : "server";
 }
 
 export function useDesktopLoadsLoopback(environmentId: EnvironmentId): boolean {

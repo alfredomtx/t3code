@@ -516,7 +516,7 @@ export function PreviewView({
       ? environmentLabel === null
         ? gt`Open in the environment's browser`
         : gt`Open in ${{ environment: environmentLabel }}'s browser`
-      : gt`Open on this computer`;
+      : gt`Open in T3 desktop browser`;
   const handleMoveTab = async () => {
     if (!moveTarget || !tabId || !snapshot) return;
     const result = await openPreviewSession({

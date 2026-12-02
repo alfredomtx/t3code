@@ -8,6 +8,7 @@ import {
   ThreadId,
   type ScopedThreadRef,
 } from "@t3tools/contracts";
+import { AsyncResult } from "effect/reactivity";
 import { type ComponentProps } from "react";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
@@ -21,6 +22,9 @@ const mocks = vi.hoisted(() => ({
   refresh: vi.fn(async () => undefined),
   serverReload: vi.fn(),
   streamedServerTab: false,
+  localHeadlessTab: false,
+  openPreview: vi.fn(),
+  closePreview: vi.fn(),
   navigate: vi.fn(async (_tabId: string, _url: string): Promise<void> => undefined),
   rememberPreviewUrl: vi.fn(),
   readPreparedConnection: vi.fn(() => ({ httpBaseUrl: "http://172.25.85.75:3773" })),
@@ -104,11 +108,14 @@ vi.mock(import("~/browser/browserDefaults"), async (original) => ({
   ...(await original()),
   useBrowserDefaults: () => STUB_BROWSER_DEFAULTS,
   getBrowserDefaults: () => STUB_BROWSER_DEFAULTS,
+  resolveBrowserDefaults: () => Promise.resolve(STUB_BROWSER_DEFAULTS),
 }));
 vi.mock(import("~/previewStateStore"), async (original) => {
   const actual = await original();
   return {
     ...actual,
+    isPreviewSupportedInRuntime: () =>
+      mocks.localHeadlessTab || actual.isPreviewSupportedInRuntime(),
     rememberPreviewUrl: mocks.rememberPreviewUrl,
     useThreadPreviewState: ((ref: ScopedThreadRef) => ({
       ...actual.useThreadPreviewState(ref),
@@ -151,6 +158,7 @@ vi.mock(import("~/previewStateStore"), async (original) => {
                 threadId: "thread-1",
                 tabId: "tab-1",
                 runtime: mocks.nativeServerTab || mocks.streamedServerTab ? "server" : "desktop",
+                ...(mocks.localHeadlessTab ? { headless: true } : {}),
                 navStatus: { _tag: "Success", url: "http://example.com/", title: "Example" },
                 canGoBack: false,
                 canGoForward: false,
@@ -164,8 +172,25 @@ vi.mock(import("~/state/environments"), async (original) => ({
   ...(await original()),
   useEnvironment: (() => ({ label: "WSL" })) as never,
   useEnvironmentHttpBaseUrl: () => "http://172.25.85.75:3773",
-  usePrimaryEnvironmentId: () => null,
+  usePrimaryEnvironmentId: () =>
+    mocks.localHeadlessTab ? EnvironmentId.make("environment-1") : null,
 }));
+vi.mock(import("~/state/entities"), async (original) => ({
+  ...(await original()),
+  useEnvironmentSupportsServerBrowser: () => mocks.localHeadlessTab,
+}));
+vi.mock(import("~/state/use-atom-command"), async (original) => {
+  const actual = await original();
+  const { previewEnvironment } = await import("~/state/preview");
+  return {
+    ...actual,
+    useAtomCommand: ((command, label) => {
+      if (Object.is(command, previewEnvironment.open)) return mocks.openPreview;
+      if (Object.is(command, previewEnvironment.close)) return mocks.closePreview;
+      return actual.useAtomCommand(command, label);
+    }) as typeof actual.useAtomCommand,
+  };
+});
 vi.mock(import("~/browser/browserRecording"), async (original) => ({
   ...(await original()),
   findActiveBrowserRecordingRuntimeTabId: () => mocks.recordingRuntimeTabId,
@@ -299,6 +324,9 @@ function setup() {
   vi.clearAllMocks();
   resetPreviewStateForTests();
   mocks.streamedServerTab = false;
+  mocks.localHeadlessTab = false;
+  mocks.openPreview.mockReset();
+  mocks.closePreview.mockReset();
   mocks.readEnvironmentScope.mockReset().mockReturnValue(true);
   mocks.setAnnotationSendEnabled.mockReset().mockResolvedValue(undefined);
   mocks.pickElement.mockReset();
@@ -322,6 +350,40 @@ function setup() {
 }
 
 describe("PreviewView", () => {
+  it("moves a local headless tab to the T3 desktop browser", async () => {
+    setup();
+    mocks.streamedServerTab = true;
+    mocks.localHeadlessTab = true;
+    mocks.openPreview.mockResolvedValue(
+      AsyncResult.success({
+        threadId: TEST_THREAD_REF.threadId,
+        tabId: "tab-desktop",
+        navStatus: { _tag: "Loading", url: "http://example.com/", title: "" },
+        canGoBack: false,
+        canGoForward: false,
+        updatedAt: "2026-07-13T00:00:00.000Z",
+      }),
+    );
+    mocks.closePreview.mockResolvedValue(AsyncResult.success(undefined));
+    await using screen = await render(view());
+    await screen.getByRole("button", { name: "Preview menu" }).click();
+    await page.getByRole("menuitem", { name: "Open in T3 desktop browser" }).click();
+
+    expect(mocks.openPreview).toHaveBeenCalledExactlyOnceWith({
+      environmentId: TEST_THREAD_REF.environmentId,
+      input: {
+        threadId: TEST_THREAD_REF.threadId,
+        url: "http://example.com/",
+        profileId: DEFAULT_BROWSER_PROFILE_ID,
+        viewport: FILL_PREVIEW_VIEWPORT,
+      },
+    });
+    expect(mocks.closePreview).toHaveBeenCalledExactlyOnceWith({
+      environmentId: TEST_THREAD_REF.environmentId,
+      input: { threadId: TEST_THREAD_REF.threadId, tabId: "tab-1" },
+    });
+  });
+
   it.each(["mailto:alice@example.com", "http://"])(
     "reports rejected address %s without navigating or recording it",
     async (address) => {
