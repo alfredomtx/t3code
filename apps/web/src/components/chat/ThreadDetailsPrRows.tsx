@@ -23,6 +23,7 @@ import {
 
 import type { ComposerThreadTarget } from "~/composerDraftStore";
 import { useProjects, useQuietThreadShell } from "~/state/entities";
+import { useQuickThreadPullRequestLinks } from "~/state/pullRequests";
 import { threadEnvironment } from "~/state/threads";
 import { useAtomCommand } from "~/state/use-atom-command";
 
@@ -165,9 +166,14 @@ export function ThreadDetailsThreadPrRows({
   composerTarget?: ComposerThreadTarget | undefined;
 }) {
   const thread = useQuietThreadShell(threadRef);
+  const links = useQuickThreadPullRequestLinks(
+    threadRef.environmentId,
+    thread?.projectId ?? null,
+    thread?.pullRequests,
+  );
   const displayed = useThreadDisplayedPullRequest(
     threadRef.environmentId,
-    thread,
+    thread === null ? null : { ...thread, pullRequests: links },
     branchPr,
     branchSourceControlProvider,
   );
@@ -186,12 +192,12 @@ export function ThreadDetailsThreadPrRows({
           projects.filter((candidate) => candidate.environmentId === threadRef.environmentId),
           parsed,
         ) ?? project);
-  if (number === undefined || url === undefined) return null;
+  if (number === undefined || url === undefined || pr?.state === "merged") return null;
   return (
     <ThreadDetailsPrRows
       threadRef={threadRef}
       projectId={thread?.projectId ?? null}
-      links={thread?.pullRequests ?? []}
+      links={links}
       currentLink={currentLink}
       onOpenLink={openPrLink}
       environmentId={threadRef.environmentId}

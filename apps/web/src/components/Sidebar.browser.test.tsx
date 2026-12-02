@@ -1286,6 +1286,24 @@ describe("sidebar thread card layout", () => {
               snapshot: null,
               stack: null,
             },
+            {
+              host: "github.com",
+              repository: "pingdotgg/t3code",
+              number: 4243,
+              url: "https://github.com/pingdotgg/t3code/pull/4243",
+              source: "manual" as const,
+              linkedAt: "2026-01-02T00:00:00.000Z",
+              snapshot: {
+                title: "Merged change",
+                state: "merged" as const,
+                headBranch: "merged-change",
+                baseBranch: "main",
+                isDraft: false,
+                updatedAt: null,
+                syncedAt: "2026-01-02T00:00:00.000Z",
+              },
+              stack: null,
+            },
           ],
           issues: [
             {
@@ -1344,6 +1362,7 @@ describe("sidebar thread card layout", () => {
     }
     if (!("hidden" in layout && layout.hidden.includes("pullRequest"))) {
       await expect.element(screen.getByRole("link", { name: /PR #4242/ })).toBeInTheDocument();
+      await expect.element(screen.getByRole("link", { name: /PR #4243/ })).not.toBeInTheDocument();
     }
     for (const [index, state] of states.entries()) {
       const item = screen.container.querySelector<HTMLElement>(

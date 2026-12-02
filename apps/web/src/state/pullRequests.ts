@@ -785,6 +785,39 @@ export function useLinkedThreadPullRequestSummary(
   return useAtomValue(linkedThreadPullRequestSummaryAtom(environmentId, projectId, link));
 }
 
+const emptyQuickPullRequestLinks = Atom.make<ReadonlyArray<ThreadPullRequestLink>>([]);
+const quickPullRequestLinks = Atom.family((key: string) => {
+  const [environmentId, projectId, links] = JSON.parse(key) as [
+    EnvironmentId,
+    ProjectId | null,
+    ReadonlyArray<ThreadPullRequestLink>,
+  ];
+  return Atom.make((get): ReadonlyArray<ThreadPullRequestLink> =>
+    visibleThreadPullRequests(links).filter(
+      (link) =>
+        link.snapshot?.state !== "merged" &&
+        get(linkedThreadPullRequestSummaryAtom(environmentId, projectId, link))?.state !== "merged",
+    ),
+  ).pipe(
+    Atom.withEquality<ReadonlyArray<ThreadPullRequestLink>>(
+      (previous, next) =>
+        previous.length === next.length && previous.every((link, index) => link === next[index]),
+    ),
+  );
+});
+
+export function useQuickThreadPullRequestLinks(
+  environmentId: EnvironmentId,
+  projectId: ProjectId | null,
+  links: ReadonlyArray<ThreadPullRequestLink> | undefined,
+) {
+  return useAtomValue(
+    links?.length
+      ? quickPullRequestLinks(JSON.stringify([environmentId, projectId, links]))
+      : emptyQuickPullRequestLinks,
+  );
+}
+
 const emptyThreadPullRequestBadge = Atom.make(null);
 const threadPullRequestBadges = Atom.family((key: string) => {
   const [environmentId, projectId, links] = JSON.parse(key) as [

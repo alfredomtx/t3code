@@ -9,6 +9,7 @@ import {
   type PullRequestCheck,
   type ScopedThreadRef,
   type ThreadIssueLink,
+  type ThreadPullRequestLink,
 } from "@t3tools/contracts";
 import { DraftId } from "~/composerDraftStore";
 import { AsyncResult } from "effect/reactivity";
@@ -398,6 +399,38 @@ it("names a linked pull request row by its kind, number and title, not its URL",
       span.closest('[aria-hidden="true"]') === null,
   );
   expect(exposedNumbers).toHaveLength(0);
+});
+
+it("removes merged PRs from the thread details and its overflow", async () => {
+  await using screen = await setup();
+  const link = (number: number, status: "open" | "merged"): ThreadPullRequestLink => ({
+    host: "github.com",
+    repository: "owner/repo",
+    number,
+    url: `https://github.com/owner/repo/pull/${number}`,
+    source: "manual",
+    linkedAt: "2026-10-30T00:00:00.000Z",
+    snapshot: {
+      title: `Change ${number}`,
+      state: status,
+      isDraft: false,
+      baseBranch: "main",
+      headBranch: `change-${number}`,
+      syncedAt: "2026-10-30T00:00:00.000Z",
+      updatedAt: null,
+    },
+    stack: null,
+  });
+  const render = () =>
+    screen.rerender(<ThreadDetailsThreadPrRows threadRef={threadRef} project={null} />);
+  state.pullRequests = [link(1, "open"), link(2, "merged")];
+  await render();
+  await expect.element(screen.getByRole("button", { name: /#1/ })).toBeVisible();
+  await expect.element(screen.getByRole("button", { name: /more/i })).not.toBeInTheDocument();
+
+  state.pullRequests = [link(1, "merged"), link(2, "merged")];
+  await render();
+  await expect.element(screen.getByRole("button", { name: /#1|#2/ })).not.toBeInTheDocument();
 });
 
 it("names the first linked issue and reveals more issues on demand", async () => {
