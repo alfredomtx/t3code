@@ -8325,6 +8325,8 @@
     "-Releases. Prüfe den Update-Kanal in den Einstellungen, um den Wechsel abzuschließen."
   ],
   "da7dbb06eb0521bc": "Auf dem neuesten Stand",
+  "1d45e88138b4a837": "Update bereit zum Herunterladen",
+  "f44a122983fb1952": "Update bereit zum Installieren",
   "3ac5c5f3a546423a": [
     "Update ",
     ["version"],
@@ -13280,7 +13282,7 @@
   "b689fecbf96f33a1": "Auf der Seite suchen ist für diese Seite nicht verfügbar",
   "44a1fc45caa3f78e": "Im Browser der Umgebung öffnen",
   "22c2d1815cdc19fc": ["Im Browser von ", ["environment"], " öffnen"],
-  "c0c5d11e62f78c5a": "Auf diesem Computer öffnen",
+  "98d20a93a4ddf33c": "Open in T3 desktop browser",
   "210dff9981bcb3dc": "Browser-Tab kann nicht verschoben werden",
   "bf90eca789f2918e": "Ausgelagerte Vorschau kann nicht aktualisiert werden",
   "6cd4cbdabd812ae0": "Öffne den Chat, aus dem diese Aufnahme stammt, und versuche es erneut.",
@@ -18706,6 +18708,7 @@
   "75824e151ce4baeb": "Prompt-Schrift",
   "116978c1acb7c03c": "Code-Schrift",
   "4cd47a014ad813a1": "Terminal-Schrift",
+  "00a02d9f361fedee": "Kantenglättung",
   "0379c50b189c248a": "Browser-Viewport",
   "16e9aabb21d65288": "Browser-Zoom",
   "f8117eec5bb99dd1": "Browser-Darstellung",
@@ -18782,6 +18785,7 @@
   "d5110e041bd41b25": "Optionen zum Zurückstellen",
   "ce4c1599719b5fd0": "Zeilenumbruch",
   "50ae4184e50fc9f0": "Kontext im Eingabefeld",
+  "5b0e2687bc15a535": "Thread-Zeilen der Seitenleiste",
   "7ab7e47220db2448": "Standardzustand von Diff-Dateien",
   "705185649eb930eb": "Leerzeichenänderungen im Diff",
   "462923364881e9ec": "Pull-Request- und Änderungs-Panels proaktiv öffnen",
@@ -20370,7 +20374,6 @@
   "5d3d77350b09e739": "Schriftgröße im Terminal",
   "c5523964c6410c74": "Dünnere Graustufen-Kantenglättung statt der macOS-Standardeinstellung verwenden.",
   "72459557623bb3a4": "Schriftglättung auf Standard zurücksetzen",
-  "00a02d9f361fedee": "Kantenglättung",
   "59fc7da969abeb76": "Lange Zeilen in Codeblöcken, Diffs und Dateivorschauen standardmäßig umbrechen.",
   "2f235e2cee4e0fa0": "Zeilenumbruch auf Standard zurücksetzen",
   "dd67785d7253cec3": "Code, Diffs und Dateivorschauen standardmäßig umbrechen",
@@ -20771,7 +20774,6 @@
   "a85e5014889a9732": "breit volle breite spalte layout nachrichten eingabefeld monitor",
   "43641551d79f7e37": "breit volle breite inline seite rendern diagramm dashboard artefakt zentriert",
   "817c75fd131771b6": "anpassen anzeigen ausblenden panel karte umgebung editor skripte branch pull request git änderungen server automatisierungen herkunft nutzung limits 5 stunden wöchentlich kontingent tokens kontextfenster",
-  "5b0e2687bc15a535": "Thread-Zeilen der Seitenleiste",
   "b5c67211f1634ede": "anpassen layout seitenleiste thread zeile karte branch worktree umgebung rechner projekt pull request issues terminals agenten ausblenden verschieben",
   "a9c3ac6e1ee4a822": "reasoning aufwand denken balken grafik wort bezeichnung stufe eingabefeld",
   "c92787d34ee8c90b": "jira ticket issue mcp app expand disclosure",
@@ -21263,7 +21265,6 @@
       }
     ]
   ],
-  "05c953d942199bee": "Update bereit zum Herunterladen",
   "bf9b64067962d8fa": "Was ist neu",
   "bfb881c6040ecffa": [
     "Änderungen in ",
@@ -21342,6 +21343,18 @@
     ]
   ],
   "14eb31f3eb6dda11": "Aktualisieren",
+  "c8bac68c57d8335f": [
+    "Server auf",
+    " ",
+    {
+      "t": "span",
+      "i": 1,
+      "c": {
+        "i": 2,
+        "v": "v"
+      }
+    }
+  ],
   "3d9a2f6b9c114039": "Anbieter",
   "f4baf8deafbb227d": "Übersprungen",
   "f938bb483eb3d189": "startet zuletzt neu",
@@ -21980,6 +21993,7 @@
   "4d5b104acfa26dae": "Als vollständigen Thread öffnen",
   "e9fa2a9e07bc739a": "Auf eigener Seite öffnen",
   "8d190462c2dd9550": "Bereich schließen",
+  "cfb5a6c51e948b3f": "Dieser Link nennt nicht die Ausführung, aus der das stammt.",
   "c39d3d15fe08b066": "Diese Ausführung führt es nicht mehr auf.",
   "115c69de3202f664": "Öffnen",
   "a7cada74ffde72c4": [

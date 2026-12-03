@@ -1,3 +1,5 @@
+import "~/index.css";
+
 import { EnvironmentId, type ResolvedKeybindingsConfig } from "@t3tools/contracts";
 import { compileResolvedKeybindingsConfig } from "@t3tools/shared/keybindings";
 import { AsyncResult } from "effect/reactivity";

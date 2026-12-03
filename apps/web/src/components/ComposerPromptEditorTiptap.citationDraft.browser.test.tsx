@@ -283,3 +283,18 @@ it.each(["", "an unsaved note"])(
     await expect.element(screen.getByRole("status")).toHaveAttribute("data-prompt", "See ");
   },
 );
+
+it("focuses the citation comment button on Shift+Tab after saving a citation comment", async () => {
+  const editorRef = createRef<ComposerPromptEditorHandle>();
+  await using screen = await render(<Composer question={false} editorRef={editorRef} />);
+  const comment = page.getByLabelText("Comment on selected text");
+
+  await screen.getByRole("button", { name: "Add comment to citation" }).click();
+  await expect.element(comment).toHaveFocus();
+  await userEvent.keyboard("check{Enter}");
+  await expect.element(comment).not.toBeInTheDocument();
+  await expect.element(screen.getByTestId("composer-editor")).toHaveFocus();
+  await userEvent.keyboard("{Shift>}{Tab}{/Shift}");
+
+  await expect.element(screen.getByRole("button", { name: "Edit citation comment" })).toHaveFocus();
+});

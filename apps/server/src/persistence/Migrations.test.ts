@@ -221,6 +221,11 @@ describe("runMigrations", () => {
           assert.isTrue(Exit.isFailure(yield* Effect.exit(runMigrations())));
           assert.deepStrictEqual(yield* history, before);
           yield* WorkflowRunReferenceLookup;
+          yield* sql`INSERT INTO effect_sql_migrations (migration_id, name) VALUES (126, 'ScheduledTaskPendingOutcome')`;
+          const unverified = yield* history;
+          assert.isTrue(Exit.isFailure(yield* Effect.exit(runMigrations())));
+          assert.deepStrictEqual(yield* history, unverified);
+          yield* sql`DELETE FROM effect_sql_migrations WHERE migration_id = 126`;
         }
 
         if (head >= 121) {
@@ -246,6 +251,7 @@ describe("runMigrations", () => {
           [127, "WorkflowRunTagIndex"],
           [128, "PullRequestThreadIndex"],
           [129, "WorkflowRunReferenceLookup"],
+          [130, "ScheduledTaskPendingOutcome"],
         ]);
         assert.deepStrictEqual(
           yield* sql`SELECT * FROM workflow_opened_run_receipts`,
@@ -292,6 +298,29 @@ describe("runMigrations", () => {
           "workflow_runs_status_tags",
         ],
       );
+      assert.deepStrictEqual(yield* runMigrations(), []);
+    }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
+  );
+
+  it.effect("appends pending outcome fields to Personal 129", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      yield* runMigrations({ toMigrationInclusive: 129 });
+      const before = yield* history;
+      assert.deepStrictEqual(yield* runMigrations(), [[130, "ScheduledTaskPendingOutcome"]]);
+      assert.deepStrictEqual((yield* history).slice(0, 129), before);
+      const columns = yield* sql<{
+        readonly name: string;
+        readonly type: string;
+        readonly notnull: number;
+      }>`
+        SELECT name, type, "notnull" FROM pragma_table_info('scheduled_tasks')
+        WHERE name LIKE 'pending_outcome_%' ORDER BY name
+      `;
+      assert.deepStrictEqual(columns, [
+        { name: "pending_outcome_message_id", type: "TEXT", notnull: 0 },
+        { name: "pending_outcome_thread_id", type: "TEXT", notnull: 0 },
+      ]);
       assert.deepStrictEqual(yield* runMigrations(), []);
     }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
   );

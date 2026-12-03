@@ -51,6 +51,7 @@ it.effect("appends upstream migrations after published Personal migration 108", 
       [127, "WorkflowRunTagIndex"],
       [128, "PullRequestThreadIndex"],
       [129, "WorkflowRunReferenceLookup"],
+      [130, "ScheduledTaskPendingOutcome"],
     ]);
     assert.deepStrictEqual(yield* runMigrations(), []);
   }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
@@ -139,6 +140,7 @@ describe("V2 preview upgrade", () => {
         [127, "WorkflowRunTagIndex"],
         [128, "PullRequestThreadIndex"],
         [129, "WorkflowRunReferenceLookup"],
+        [130, "ScheduledTaskPendingOutcome"],
       ]);
       assert.deepStrictEqual(yield* runMigrations(), []);
       assert.deepStrictEqual(yield* sql`SELECT * FROM orchestration_v2_legacy_imports`, imports);
@@ -291,6 +293,7 @@ describe("V2 preview upgrade", () => {
         [127, "WorkflowRunTagIndex"],
         [128, "PullRequestThreadIndex"],
         [129, "WorkflowRunReferenceLookup"],
+        [130, "ScheduledTaskPendingOutcome"],
       ]);
     }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
   );

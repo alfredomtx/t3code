@@ -1,3 +1,4 @@
+import { useRouter } from "@tanstack/react-router";
 import { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { scopeThreadRef, scopedThreadKey } from "@t3tools/client-runtime/environment";
 import { AsyncResult } from "effect/reactivity";
@@ -106,8 +107,13 @@ function DeferredThreadLink({
   label: string;
   onStart: (isCurrent: () => boolean) => void;
 }) {
+  const router = useRouter();
   return (
-    <button onClick={() => onStart(startDeferredChangeRequestLinkOpen(threadRef))}>{label}</button>
+    <button
+      onClick={() => onStart(startDeferredChangeRequestLinkOpen(router, threadRef).isCurrent)}
+    >
+      {label}
+    </button>
   );
 }
 
@@ -339,4 +345,43 @@ it("does not reopen the parent panel when a side chat's commit lookup resolves a
   } finally {
     stopHosting();
   }
+});
+
+it("drops a slow commit link once the user leaves its thread, even after returning", async () => {
+  setup();
+  const commitLookup = Promise.withResolvers<unknown>();
+  state.preview.mockReturnValue(commitLookup.promise);
+  await using screen = await render(
+    <AppAtomRegistryProvider>
+      <CommitLink />
+    </AppAtomRegistryProvider>,
+    { router: "/local/thread" },
+  );
+  await screen.getByRole("link", { name: "Commit" }).click();
+  expect(state.preview).toHaveBeenCalledOnce();
+  await act(() => screen.router?.history.push("/local/another-thread"));
+  await act(() => screen.router?.history.push("/local/thread"));
+  await act(async () =>
+    commitLookup.resolve(
+      AsyncResult.success({ sources: [{ kind: "commit", headRef: "a".repeat(40) }] }),
+    ),
+  );
+  expect(useDiffPanelStore.getState().byThreadKey).toEqual({});
+  expect(useRightPanelStore.getState().byThreadKey).toEqual({});
+});
+
+it("invalidates a deferred PR reference after leaving and returning", async () => {
+  setup();
+  let isCurrent = () => false;
+  await using screen = await render(
+    <AppAtomRegistryProvider>
+      <DeferredThreadLink label="Slow PR reference" onStart={(check) => (isCurrent = check)} />
+    </AppAtomRegistryProvider>,
+    { router: "/local/thread" },
+  );
+  await screen.getByRole("button", { name: "Slow PR reference" }).click();
+  expect(isCurrent()).toBe(true);
+  await act(() => screen.router?.history.push("/local/another-thread"));
+  await act(() => screen.router?.history.push("/local/thread"));
+  expect(isCurrent()).toBe(false);
 });

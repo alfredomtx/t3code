@@ -1,3 +1,4 @@
+import { useRouter } from "@tanstack/react-router";
 import { m } from "../i18n/messages";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { msg, T, useGT, useMessages } from "gt-react";
@@ -795,8 +796,9 @@ function useChatMarkdownState(
     );
   };
   const openChangeRequestLink = useOpenChangeRequestLink(threadRef, pullRequestPanelRef);
+  const router = useRouter();
   const startDeferredLinkOpen = () =>
-    startDeferredChangeRequestLinkOpen(pullRequestPanelRef ?? threadRef);
+    startDeferredChangeRequestLinkOpen(router, pullRequestPanelRef ?? threadRef);
   const openIssueLink = useOpenIssueLink(threadRef, pullRequestPanelRef);
   const openDeferredMarkdownLink = useOpenLink(threadRef);
   const openInSystemBrowser = useOpenInSystemBrowser(environmentId);

@@ -1,3 +1,5 @@
+import { useRouter } from "@tanstack/react-router";
+import { AsyncResult } from "effect/reactivity";
 import { EnvironmentId, ProjectId, type PullRequestSummary } from "@t3tools/contracts";
 import { expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
@@ -17,7 +19,15 @@ const known = vi.hoisted(
       updatedAt: "2026-09-01T00:00:00Z",
     }) as PullRequestSummary,
 );
-const state = vi.hoisted(() => ({ restoredPreview: null as unknown, activity: null as unknown }));
+const state = vi.hoisted(() => ({
+  restoredPreview: null as unknown,
+  activity: null as unknown,
+  readPreview: vi.fn(),
+}));
+vi.mock(import("~/state/use-atom-query-runner"), async (original) => ({
+  ...(await original()),
+  useAtomQueryRunner: () => state.readPreview,
+}));
 vi.mock(import("~/state/query"), async (original) => ({
   ...(await original()),
   // The host has not answered the preview read yet.
@@ -48,7 +58,8 @@ vi.mock(import("~/state/pullRequests"), async (original) => {
   };
 });
 
-import { render } from "../../../test/render";
+import { act, render } from "../../../test/render";
+import { startDeferredChangeRequestLinkOpen } from "../../lib/openPullRequestLink";
 import { PullRequestLinkPreview } from "./PullRequestLinkPreview";
 
 function setup(next: Partial<typeof state> = {}) {
@@ -177,4 +188,39 @@ it("shows when a pull request was opened in the active language", async () => {
 
   await expect.element(page.getByText("eröffnet vor 2 T.", { exact: true })).toBeVisible();
   expect(page.getByText(/\bopened\b/i).query()).toBeNull();
+});
+
+it("does not open a pending PR preview after leaving and returning", async () => {
+  setup();
+  const lookup = Promise.withResolvers<unknown>();
+  state.readPreview.mockReturnValueOnce(lookup.promise);
+  const onOpenPullRequest = vi.fn(() => true);
+  const onOpenFallback = vi.fn();
+
+  function Preview() {
+    const router = useRouter();
+    return (
+      <PullRequestLinkPreview
+        link={<a href={known.url}>#1</a>}
+        originalUrl={known.url}
+        target={{
+          environmentId: EnvironmentId.make("environment"),
+          input: { projectId: ProjectId.make("project"), repository: "owner/repo", number: 1 },
+        }}
+        confirmBeforeOpen
+        startOpen={() => startDeferredChangeRequestLinkOpen(router)}
+        onOpenPullRequest={onOpenPullRequest}
+        onOpenFallback={onOpenFallback}
+      />
+    );
+  }
+
+  await using screen = await render(<Preview />, { router: "/local/thread" });
+  await screen.getByRole("link").click();
+  expect(state.readPreview).toHaveBeenCalledOnce();
+  await act(() => screen.router?.history.push("/local/another-thread"));
+  await act(() => screen.router?.history.push("/local/thread"));
+  await act(async () => lookup.resolve(AsyncResult.success({ url: known.url })));
+  expect(onOpenPullRequest).not.toHaveBeenCalled();
+  expect(onOpenFallback).not.toHaveBeenCalled();
 });

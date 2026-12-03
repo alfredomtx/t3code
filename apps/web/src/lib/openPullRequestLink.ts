@@ -2,7 +2,7 @@ import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { parsePullRequestAnchor, pullRequestLinkCommit } from "@t3tools/shared/pullRequestAnchor";
 import type { EnvironmentId, ProjectId, ScopedThreadRef } from "@t3tools/contracts";
 import { useAtomValue } from "@effect/atom-react";
-import { useNavigate } from "@tanstack/react-router";
+import { useNavigate, useRouter, type AnyRouter } from "@tanstack/react-router";
 import { type MouseEvent } from "react";
 import { msg } from "gt-react";
 
@@ -110,6 +110,7 @@ export function useOpenChangeRequestLink(
   onCommitUnavailable?: () => void,
 ) => boolean {
   const navigate = useNavigate();
+  const router = useRouter();
   const primaryEnvironmentId = usePrimaryEnvironmentId();
   const openInApp = useClientSettings((settings) => settings.pullRequestLinksOpenInApp);
   const ignoreWhitespace = useClientSettings((settings) => settings.diffIgnoreWhitespace);
@@ -225,7 +226,7 @@ export function useOpenChangeRequestLink(
       event.preventDefault();
       event.stopPropagation();
       useRightPanelStore.getState().markUserAction(resolvedThreadRef);
-      const isCurrentOpen = startDeferredChangeRequestLinkOpen(resolvedThreadRef);
+      const deferredOpen = startDeferredChangeRequestLinkOpen(router, resolvedThreadRef);
       const baseRef = selectThreadBranchBaseRef(useDiffPanelStore.getState(), resolvedThreadRef);
       const selection = selectThreadDiffPanelSelection(
         useDiffPanelStore.getState().byThreadKey,
@@ -242,7 +243,7 @@ export function useOpenChangeRequestLink(
       })
         .then((result) => {
           if (
-            !isCurrentOpen() ||
+            !deferredOpen.isCurrent() ||
             selectThreadDiffPanelSelection(
               useDiffPanelStore.getState().byThreadKey,
               resolvedThreadRef,
@@ -286,7 +287,8 @@ export function useOpenChangeRequestLink(
             threadRef: resolvedThreadRef,
           });
         })
-        .catch((error: unknown) => console.error(error));
+        .catch((error: unknown) => console.error(error))
+        .finally(deferredOpen.dispose);
       return true;
     }
     if (!openPullRequest()) return false;
@@ -318,11 +320,19 @@ function panelUnchangedSinceNow(panel: ScopedThreadRef): () => boolean {
  * another such open, opened, closed or navigated somewhere else, so a slow lookup cannot take over
  * a newer destination.
  */
-export function startDeferredChangeRequestLinkOpen(panel?: ScopedThreadRef): () => boolean {
+export function startDeferredChangeRequestLinkOpen(router: AnyRouter, panel?: ScopedThreadRef) {
   const isLatestOpen = takeLatestDeferredLinkOpen();
   const isPanelUnchanged = panel === undefined ? () => true : panelUnchangedSinceNow(panel);
   const location = window.location.href;
-  return () => isLatestOpen() && window.location.href === location && isPanelUnchanged();
+  let leftRoute = false;
+  const dispose = router.subscribe("onBeforeLoad", ({ pathChanged }) => {
+    if (pathChanged) leftRoute = true;
+  });
+  return {
+    isCurrent: () =>
+      !leftRoute && isLatestOpen() && window.location.href === location && isPanelUnchanged(),
+    dispose,
+  };
 }
 
 export function useOpenPrLink(threadRef?: ScopedThreadRef) {

@@ -218,12 +218,8 @@ const NODE_TEST = /^\.github[/\\]scripts[/\\]/;
 const WEB_BROWSER_TEST = /^apps\/web\/src\/.+\.browser\.test\.tsx?$/;
 const VITEST_BATCH_SIZE = 30;
 export const splitTests = (tests: Iterable<string>) => {
-  const all = [...new Set(tests)];
-  const vitestTests = [
-    ...new Set(
-      all.filter((file) => !NODE_TEST.test(file)).map((file) => file.replaceAll("\\", "/")),
-    ),
-  ];
+  const all = [...new Set([...tests].map((file) => file.replaceAll("\\", "/")))];
+  const vitestTests = all.filter((file) => !NODE_TEST.test(file));
   return {
     vitestBatches: [
       vitestTests.filter((file) => !WEB_BROWSER_TEST.test(file)),
@@ -365,7 +361,9 @@ const checkChanged = Effect.fn("checkChanged")(function* (input: {
     const dir = path.dirname(file);
     const prefix = `${path.basename(file).replace(CODE, "")}.`;
     for (const entry of yield* fs.readDirectory(inRoot(dir))) {
-      if (entry.startsWith(prefix) && TEST.test(entry)) tests.add(path.join(dir, entry));
+      if (entry.startsWith(prefix) && TEST.test(entry)) {
+        tests.add(path.join(dir, entry).replaceAll("\\", "/"));
+      }
     }
   }
   for (const test of docReaderTests(files)) tests.add(test);

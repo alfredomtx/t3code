@@ -51,7 +51,7 @@ export function PullRequestLinkPreview({
   target: PullRequestLinkPreviewTarget;
   confirmBeforeOpen?: boolean;
   /** Called on click; the check it returns says whether the click may still open its result. */
-  startOpen?: () => () => boolean;
+  startOpen?: () => { isCurrent: () => boolean; dispose: () => void };
   onOpenPullRequest?: (url: string) => boolean;
   onOpenFallback?: (url: string) => Promise<void>;
   fallback?: ReactNode;
@@ -100,17 +100,20 @@ export function PullRequestLinkPreview({
             if (resolvingClick) return;
             setOpen(false);
             setResolvingClick(true);
-            const isCurrent = startOpen?.() ?? (() => true);
+            const pendingOpen = startOpen?.();
             void readPreview(target)
               .then(async (result) => {
-                if (isAtomCommandInterrupted(result) || !isCurrent()) return;
+                if (isAtomCommandInterrupted(result) || pendingOpen?.isCurrent() === false) return;
                 if (result._tag === "Success" && onOpenPullRequest?.(result.value.url)) return;
                 await onOpenFallback?.(originalUrl);
               })
               .catch((error: unknown) => {
                 console.error("[pull-request-link-preview] failed to open link", error);
               })
-              .finally(() => setResolvingClick(false));
+              .finally(() => {
+                pendingOpen?.dispose();
+                setResolvingClick(false);
+              });
           },
         })
       : link;

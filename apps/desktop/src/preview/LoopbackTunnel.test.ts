@@ -301,6 +301,7 @@ const systemTools = (print: (command: string, args: ReadonlyArray<string>) => st
         return ChildProcessSpawner.makeHandle({
           pid: ChildProcessSpawner.ProcessId(1),
           exitCode: Effect.succeed(ChildProcessSpawner.ExitCode(0)),
+          exitStatus: Effect.succeed({ _tag: "Exited", code: ChildProcessSpawner.ExitCode(0) }),
           isRunning: Effect.succeed(false),
           kill: () => Effect.void,
           unref: Effect.succeed(Effect.void),
@@ -601,11 +602,13 @@ it.effect("closes connections beyond a forward's limit without tunnelling them",
     const endpoint = yield* listenEndpoint;
     const tunnel = yield* makeTunnel(
       `ws://127.0.0.1:${addressPort(endpoint.server)}/api/preview/tunnel`,
+      Layer.succeed(HostProcess.Platform, "win32"),
     );
     const forward = yield* tunnel.forward({
       environmentId: EnvironmentId.make("remote"),
       remotePort: yield* unusedPort,
     });
+    const initialRequests = endpoint.requests.length;
     const open = () =>
       Effect.acquireRelease(
         Effect.promise(
@@ -621,6 +624,7 @@ it.effect("closes connections beyond a forward's limit without tunnelling them",
       );
     yield* Effect.forEach(Array.from({ length: 64 }), open, { concurrency: "unbounded" });
     const tunnelled = endpoint.requests.length;
+    expect(tunnelled - initialRequests).toBe(64);
     const closed = yield* Effect.promise(
       () =>
         new Promise<boolean>((resolve) => {

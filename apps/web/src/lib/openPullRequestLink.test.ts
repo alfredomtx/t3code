@@ -9,7 +9,10 @@ import {
   useOpenChangeRequestLink,
 } from "./openPullRequestLink";
 
-vi.mock("@tanstack/react-router", () => ({ useNavigate: () => vi.fn() }));
+vi.mock("@tanstack/react-router", () => ({
+  useNavigate: () => vi.fn(),
+  useRouter: () => ({ subscribe: () => () => {} }),
+}));
 vi.mock("../hooks/useSettings", () => ({ useClientSettings: () => true }));
 vi.mock("../browser/useOpenLink", () => ({ useOpenLink: () => vi.fn() }));
 vi.mock("../state/environments", () => ({
