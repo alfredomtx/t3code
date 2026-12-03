@@ -193,7 +193,14 @@ export function ThreadDetailsThreadPrRows({
           projects.filter((candidate) => candidate.environmentId === threadRef.environmentId),
           parsed,
         ) ?? project);
-  if (number === undefined || url === undefined || pr?.state === "merged") return null;
+  if (
+    number === undefined ||
+    url === undefined ||
+    pr?.state === "closed" ||
+    pr?.state === "merged"
+  ) {
+    return null;
+  }
   return (
     <ThreadDetailsPrRows
       threadRef={threadRef}

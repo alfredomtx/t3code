@@ -794,11 +794,13 @@ const quickPullRequestLinks = Atom.family((key: string) => {
     ReadonlyArray<ThreadPullRequestLink>,
   ];
   return Atom.make((get): ReadonlyArray<ThreadPullRequestLink> =>
-    visibleThreadPullRequests(links).filter(
-      (link) =>
-        link.snapshot?.state !== "merged" &&
-        get(linkedThreadPullRequestSummaryAtom(environmentId, projectId, link))?.state !== "merged",
-    ),
+    visibleThreadPullRequests(links).filter((link) => {
+      if (link.snapshot?.state === "merged") return false;
+      const state =
+        get(linkedThreadPullRequestSummaryAtom(environmentId, projectId, link))?.state ??
+        link.snapshot?.state;
+      return state !== "closed" && state !== "merged";
+    }),
   ).pipe(
     Atom.withEquality<ReadonlyArray<ThreadPullRequestLink>>(
       (previous, next) =>

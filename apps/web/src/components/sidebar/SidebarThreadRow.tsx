@@ -1241,7 +1241,8 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     if (!props.isRouteThread) onThreadActivate(threadRef);
   };
   const prBadge =
-    pr?.state !== "merged" && (prBadgeShape?.kind === "stack" || pr || currentLinkedPr) ? (
+    (pr === null || pr.state === "open") &&
+    (prBadgeShape?.kind === "stack" || pr || currentLinkedPr) ? (
       <ThreadPullRequestBadgeControl
         render={<InlineButton />}
         badge={prBadgeShape}

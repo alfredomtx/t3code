@@ -311,9 +311,9 @@ it.each([
   );
 });
 
-it("removes merged PRs from the thread details and its overflow", async () => {
+it("removes closed and merged PRs from the thread details and its overflow", async () => {
   await using screen = await setup();
-  const link = (number: number, status: "open" | "merged"): ThreadPullRequestLink => ({
+  const link = (number: number, status: "open" | "closed" | "merged"): ThreadPullRequestLink => ({
     host: "github.com",
     repository: "owner/repo",
     number,
@@ -333,12 +333,18 @@ it("removes merged PRs from the thread details and its overflow", async () => {
   });
   const render = () =>
     screen.rerender(<ThreadDetailsThreadPrRows threadRef={threadRef} project={null} />);
-  state.pullRequests = [link(1, "open"), link(2, "merged")];
+  state.pullRequests = [link(1, "open"), link(2, "merged"), link(3, "closed"), link(4, "open")];
   await render();
   await expect.element(screen.getByRole("button", { name: /#1/ })).toBeVisible();
+  await screen.getByRole("button", { name: "Show 1 more" }).click();
+  await expect.element(screen.getByRole("button", { name: /#4/ })).toBeVisible();
+  await expect.element(screen.getByRole("button", { name: /#2|#3/ })).not.toBeInTheDocument();
+
+  state.pullRequests = [link(1, "open"), link(2, "merged"), link(3, "closed"), link(4, "closed")];
+  await render();
   await expect.element(screen.getByRole("button", { name: /more/i })).not.toBeInTheDocument();
 
-  state.pullRequests = [link(1, "merged"), link(2, "merged")];
+  state.pullRequests = [link(1, "closed"), link(2, "merged")];
   await render();
   await expect.element(screen.getByRole("button", { name: /#1|#2/ })).not.toBeInTheDocument();
 });
