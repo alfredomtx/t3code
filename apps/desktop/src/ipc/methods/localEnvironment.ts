@@ -1,3 +1,7 @@
+import {
+  checkDesktopBrowserSocketDirectory,
+  DesktopBrowserSocketError,
+} from "@t3tools/shared/desktopBrowserSocket";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Schema from "effect/Schema";
@@ -5,6 +9,7 @@ import * as Schema from "effect/Schema";
 import * as DesktopEnvironment from "../../app/DesktopEnvironment.ts";
 import * as DesktopLifecycle from "../../app/DesktopLifecycle.ts";
 import * as DesktopAppSettings from "../../settings/DesktopAppSettings.ts";
+import { standaloneDesktopBrowserAddress } from "../../preview/StandaloneDesktopBrowser.ts";
 import * as IpcChannels from "../channels.ts";
 import { makeIpcMethod, makeSyncIpcMethod } from "../DesktopIpc.ts";
 
@@ -39,8 +44,17 @@ export const getHostEnvironmentId = makeIpcMethod({
   handler: Effect.fn("desktop.ipc.localEnvironment.getHostEnvironmentId")(function* () {
     const environment = yield* DesktopEnvironment.DesktopEnvironment;
     const fileSystem = yield* FileSystem.FileSystem;
+    const address = yield* standaloneDesktopBrowserAddress;
+    const peerDirectory =
+      address !== undefined &&
+      (yield* Effect.tryPromise({
+        try: () => checkDesktopBrowserSocketDirectory(address),
+        catch: (cause) => new DesktopBrowserSocketError({ cause }),
+      }).pipe(Effect.isSuccess))
+        ? environment.path.dirname(address)
+        : environment.stateDir;
     const contents = yield* fileSystem
-      .readFileString(environment.path.join(environment.stateDir, "environment-id"))
+      .readFileString(environment.path.join(peerDirectory, "environment-id"))
       .pipe(Effect.orElseSucceed(() => ""));
     return contents.trim() || null;
   }),

@@ -10,7 +10,7 @@ import { useAtomValue } from "@effect/atom-react";
 import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
 import { type ComponentProps, useState } from "react";
 
-import { primaryEnvironmentIdAtom } from "~/state/primaryEnvironment";
+import { localEnvironmentIdAtom } from "~/state/primaryEnvironment";
 
 import { isElectron } from "~/env";
 import { useClientSettingsHydrated } from "~/hooks/useSettings";
@@ -36,7 +36,7 @@ import { previewRuntimeTabId } from "./previewRuntimeTabId";
 /** Every session this window renders as a hosted webview, in a fixed (non-display) order. */
 function hostedBrowserSessions(
   previewByThreadKey: Record<string, ThreadPreviewState>,
-  primaryEnvironmentId: EnvironmentId | null,
+  localEnvironmentId: EnvironmentId | null,
 ) {
   const activeSessions = Object.entries(previewByThreadKey).flatMap(([threadKey, previewState]) => {
     const threadRef = parseScopedThreadKey(threadKey);
@@ -45,7 +45,7 @@ function hostedBrowserSessions(
           .filter(
             (snapshot) =>
               snapshot.runtime !== "server" ||
-              rendersServerTabNatively(threadRef.environmentId, primaryEnvironmentId, snapshot),
+              rendersServerTabNatively(threadRef.environmentId, localEnvironmentId, snapshot),
           )
           .map((snapshot) => ({
             threadRef,
@@ -98,7 +98,7 @@ function startAnnotationThemeSync(preview: DesktopPreviewBridge): () => void {
 function openLinkInPreview({ tabId, url, background }: DesktopPreviewOpenLinkEvent): void {
   const source = hostedBrowserSessions(
     readActivePreviewSessions(),
-    appAtomRegistry.get(primaryEnvironmentIdAtom),
+    appAtomRegistry.get(localEnvironmentIdAtom),
   ).find((session) => session.runtimeTabId === tabId);
   if (!source) return;
   void openUrlInPreview({
@@ -134,9 +134,9 @@ export function startElectronBrowserHost(): () => void {
 
 export function ElectronBrowserHost() {
   const previewByThreadKey = useActivePreviewSessions();
-  const primaryEnvironmentId = useAtomValue(primaryEnvironmentIdAtom);
-  useDesktopHostedPreviewSessions(primaryEnvironmentId);
-  const sessions = hostedBrowserSessions(previewByThreadKey, primaryEnvironmentId);
+  const localEnvironmentId = useAtomValue(localEnvironmentIdAtom);
+  useDesktopHostedPreviewSessions(localEnvironmentId);
+  const sessions = hostedBrowserSessions(previewByThreadKey, localEnvironmentId);
 
   if (!isElectron) return null;
   return (

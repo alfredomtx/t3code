@@ -15,7 +15,7 @@ import {
 
 import { useClosedViewStore } from "~/closedViewStore";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
-import { primaryEnvironmentIdAtom } from "~/state/primaryEnvironment";
+import { localEnvironmentIdAtom } from "~/state/primaryEnvironment";
 
 import { closePreviewSession } from "./closePreviewSession";
 
@@ -25,7 +25,7 @@ vi.mock("~/env", async (importOriginal) => ({
 }));
 vi.mock("~/state/primaryEnvironment", async (importOriginal) => ({
   ...(await importOriginal<typeof import("~/state/primaryEnvironment")>()),
-  primaryEnvironmentIdAtom: Atom.make<EnvironmentId | null>(null),
+  localEnvironmentIdAtom: Atom.make<EnvironmentId | null>(null),
 }));
 
 const threadRef = {
@@ -47,10 +47,10 @@ const snapshot: PreviewSessionSnapshot = {
 };
 
 const setPrimaryEnvironment = (environmentId: EnvironmentId | null) => {
-  if (!Atom.isWritable<EnvironmentId | null, EnvironmentId | null>(primaryEnvironmentIdAtom)) {
-    throw new Error("primaryEnvironmentIdAtom is not writable");
+  if (!Atom.isWritable<EnvironmentId | null, EnvironmentId | null>(localEnvironmentIdAtom)) {
+    throw new Error("localEnvironmentIdAtom is not writable");
   }
-  appAtomRegistry.set(primaryEnvironmentIdAtom, environmentId);
+  appAtomRegistry.set(localEnvironmentIdAtom, environmentId);
 };
 
 beforeEach(() => {

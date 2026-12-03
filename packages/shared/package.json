@@ -635,6 +635,10 @@
       "types": "./src/markdownMath.ts",
       "import": "./src/markdownMath.ts"
     },
+    "./desktopBrowserSocket": {
+      "types": "./src/desktopBrowserSocket.ts",
+      "import": "./src/desktopBrowserSocket.ts"
+    },
     "./personalDesktop": {
       "types": "./src/personalDesktop.ts",
       "import": "./src/personalDesktop.ts"

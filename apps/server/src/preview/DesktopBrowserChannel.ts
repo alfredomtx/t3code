@@ -8,6 +8,16 @@ import {
   type DesktopBrowserCommand as DesktopBrowserCommandType,
   type PreviewAutomationLoadError,
 } from "@t3tools/contracts";
+import {
+  DESKTOP_BROWSER_SOCKET_ENV,
+  DesktopBrowserSocketError,
+  listenOnDesktopBrowserSocket,
+  optedInDesktopBrowserSocket,
+  removeStaleDesktopBrowserSocket,
+  writeDesktopBrowserSocket,
+} from "@t3tools/shared/desktopBrowserSocket";
+import * as NodePath from "node:path";
+import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Context from "effect/Context";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -69,8 +79,25 @@ const make = Effect.gen(function* () {
   const config = yield* ServerConfig.ServerConfig;
   const inputFd = config.desktopBrowserFd;
   const controlFd = config.desktopBrowserControlFd;
+  const inherited = inputFd !== undefined && controlFd !== undefined;
+  const hostPlatform = yield* HostProcess.Platform;
+  const environment = yield* HostProcess.Environment;
+  const configuredSocket =
+    !inherited && hostPlatform === "darwin" && config.host === "127.0.0.1"
+      ? (environment[DESKTOP_BROWSER_SOCKET_ENV] ??
+        (yield* Effect.promise(() => optedInDesktopBrowserSocket(config.stateDir))))
+      : undefined;
+  const address =
+    !inherited &&
+    hostPlatform === "darwin" &&
+    config.host === "127.0.0.1" &&
+    configuredSocket !== undefined &&
+    NodePath.dirname(configuredSocket) === config.stateDir
+      ? configuredSocket
+      : undefined;
+  let peer: NodeNet.Socket | undefined;
   const changes = yield* PubSub.unbounded<{ key: DesktopTabKey; attached: boolean }>();
-  const attachedTabs = new Set<string>();
+  const attachedTabs = new Map<string, DesktopTabKey>();
   // Missing reports protect desktop tabs until the renderer explicitly marks them hidden.
   const shownTabs = new Map<string, boolean>();
   const shownReports = yield* PubSub.unbounded<string>();
@@ -78,7 +105,7 @@ const make = Effect.gen(function* () {
   const inbound = new Map<string, Queue.Queue<string>>();
   const writeLock = yield* Semaphore.make(1);
 
-  if (inputFd === undefined || controlFd === undefined) {
+  if (!inherited && address === undefined) {
     return DesktopBrowserChannel.of({
       available: false,
       awaitAttached: Effect.fn("DesktopBrowserChannel.awaitAttached")(function () {
@@ -112,68 +139,129 @@ const make = Effect.gen(function* () {
   const command = (message: DesktopBrowserCommandType) =>
     writeLock.withPermits(1)(
       encodeCommand(message).pipe(
-        Effect.flatMap((line) => writeAllToFileDescriptor(controlFd, Buffer.from(`${line}\n`))),
+        Effect.flatMap((line): Effect.Effect<void, unknown> => {
+          const bytes = Buffer.from(`${line}\n`);
+          if (inherited) return writeAllToFileDescriptor(controlFd, bytes);
+          const socket = peer;
+          return socket
+            ? Effect.tryPromise({
+                try: () => writeDesktopBrowserSocket(socket, bytes),
+                catch: (cause) => new DesktopBrowserSocketError({ cause }),
+              })
+            : Effect.void;
+        }),
         Effect.catchCause((cause) =>
           Effect.logWarning("desktop browser command failed", { cause }),
         ),
       ),
     );
 
-  // Use cancellable socket reads; filesystem pipe reads keep Node alive after scope shutdown.
-  const readable = yield* Effect.acquireRelease(
-    Effect.sync(() => new NodeNet.Socket({ fd: inputFd, readable: true, writable: false })),
-    (stream) => Effect.sync(() => stream.destroy()),
-  );
-  yield* NodeStream.fromReadable<Uint8Array, Error>({
-    evaluate: () => readable,
-    closeOnDone: true,
-    onError: (cause) => (cause instanceof Error ? cause : new Error(String(cause))),
-  }).pipe(
-    Stream.pipeThroughChannel(Ndjson.decode({ ignoreEmptyLines: true })),
-    Stream.mapEffect((value) => decodeEvent(value).pipe(Effect.option)),
-    Stream.runForEach((decoded) => {
-      if (Option.isNone(decoded)) return Effect.void;
-      const event = decoded.value;
-      const key = { threadId: event.threadId, tabId: event.tabId };
-      const id = keyOf(key);
-      switch (event.type) {
-        case "cdp": {
-          const queue = inbound.get(id);
-          return queue ? Queue.offer(queue, event.message).pipe(Effect.asVoid) : Effect.void;
+  const readEvents = (readable: NodeNet.Socket) =>
+    NodeStream.fromReadable<Uint8Array, Error>({
+      evaluate: () => readable,
+      closeOnDone: true,
+      onError: (cause) => (cause instanceof Error ? cause : new Error(String(cause))),
+    }).pipe(
+      Stream.pipeThroughChannel(Ndjson.decode({ ignoreEmptyLines: true })),
+      Stream.mapEffect((value) => decodeEvent(value).pipe(Effect.option)),
+      Stream.runForEach((decoded) => {
+        if (Option.isNone(decoded)) return Effect.void;
+        const event = decoded.value;
+        const key = { threadId: event.threadId, tabId: event.tabId };
+        const id = keyOf(key);
+        switch (event.type) {
+          case "cdp": {
+            const queue = inbound.get(id);
+            return queue ? Queue.offer(queue, event.message).pipe(Effect.asVoid) : Effect.void;
+          }
+          case "attached":
+            attachedTabs.set(id, key);
+            return PubSub.publish(changes, { key, attached: true });
+          case "loadFailed":
+            loadFailures.set(id, {
+              url: event.url.slice(0, 2048),
+              code: event.code,
+              description: event.description,
+            });
+            return Effect.void;
+          case "detached": {
+            attachedTabs.delete(id);
+            shownTabs.delete(id);
+            loadFailures.delete(id);
+            const queue = inbound.get(id);
+            return (queue ? Queue.shutdown(queue) : Effect.void).pipe(
+              Effect.andThen(PubSub.publish(changes, { key, attached: false })),
+            );
+          }
+          case "shown":
+            shownTabs.set(id, event.shown);
+            return event.shown ? PubSub.publish(shownReports, id) : Effect.void;
         }
-        case "attached":
-          attachedTabs.add(id);
-          return PubSub.publish(changes, { key, attached: true });
-        case "loadFailed":
-          loadFailures.set(id, {
-            url: event.url.slice(0, 2048),
-            code: event.code,
-            description: event.description,
-          });
-          return Effect.void;
-        case "detached": {
-          attachedTabs.delete(id);
-          shownTabs.delete(id);
-          loadFailures.delete(id);
-          const queue = inbound.get(id);
-          return (queue ? Queue.shutdown(queue) : Effect.void).pipe(
-            Effect.andThen(PubSub.publish(changes, { key, attached: false })),
-          );
-        }
-        case "shown":
-          shownTabs.set(id, event.shown);
-          return event.shown ? PubSub.publish(shownReports, id) : Effect.void;
-      }
-    }),
-    Effect.catchCause((cause) => Effect.logWarning("desktop browser channel stopped", { cause })),
-    Effect.ensuring(
-      Effect.sync(() => {
-        shownTabs.clear();
-        loadFailures.clear();
       }),
-    ),
-    Effect.forkScoped,
-  );
+      Effect.catchCause((cause) => Effect.logWarning("desktop browser channel stopped", { cause })),
+      Effect.ensuring(
+        Effect.gen(function* () {
+          peer = undefined;
+          const detached = [...attachedTabs.values()];
+          attachedTabs.clear();
+          shownTabs.clear();
+          loadFailures.clear();
+          for (const key of detached) {
+            const queue = inbound.get(keyOf(key));
+            if (queue) yield* Queue.shutdown(queue);
+            yield* PubSub.publish(changes, { key, attached: false });
+          }
+        }),
+      ),
+    );
+
+  if (inherited) {
+    // Filesystem pipe reads keep Node alive after scope shutdown.
+    const readable = yield* Effect.acquireRelease(
+      Effect.sync(() => new NodeNet.Socket({ fd: inputFd, readable: true, writable: false })),
+      (stream) => Effect.sync(() => stream.destroy()),
+    );
+    yield* readEvents(readable).pipe(Effect.forkScoped);
+  } else if (address !== undefined) {
+    const sockets = yield* Queue.unbounded<NodeNet.Socket>();
+    const listener = yield* Effect.acquireRelease(
+      Effect.tryPromise({
+        catch: (cause) => new DesktopBrowserSocketError({ cause }),
+        try: async () => {
+          const listen = () =>
+            listenOnDesktopBrowserSocket(address, (socket) => {
+              if (peer) {
+                socket.destroy();
+                return;
+              }
+              peer = socket;
+              Queue.offerUnsafe(sockets, socket);
+            });
+          try {
+            return await listen();
+          } catch (cause) {
+            if (!(cause instanceof Error && "code" in cause && cause.code === "EADDRINUSE"))
+              throw cause;
+            await removeStaleDesktopBrowserSocket(address);
+            return listen();
+          }
+        },
+      }).pipe(
+        Effect.tapError((cause) =>
+          Effect.logWarning("Desktop browser socket unavailable", { cause }),
+        ),
+        Effect.option,
+      ),
+      (server) =>
+        Effect.sync(() => {
+          peer?.destroy();
+          if (Option.isSome(server)) server.value.close();
+        }),
+    );
+    if (Option.isSome(listener)) {
+      yield* Stream.fromQueue(sockets).pipe(Stream.runForEach(readEvents), Effect.forkScoped);
+    }
+  }
 
   const endpoint = Effect.fn("DesktopBrowserChannel.endpoint")(function* (key: DesktopTabKey) {
     const id = keyOf(key);
@@ -240,7 +328,9 @@ const make = Effect.gen(function* () {
   const isShown = (key: DesktopTabKey) => shownTabs.get(keyOf(key)) ?? true;
 
   return DesktopBrowserChannel.of({
-    available: true,
+    get available() {
+      return inherited || (peer !== undefined && !peer.destroyed);
+    },
     awaitAttached: Effect.fn("DesktopBrowserChannel.awaitAttached")(function (key, timeout) {
       return Effect.scoped(
         Effect.gen(function* () {

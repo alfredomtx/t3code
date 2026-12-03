@@ -14,6 +14,7 @@ import * as Fiber from "effect/Fiber";
 import * as Option from "effect/Option";
 import * as Ref from "effect/Ref";
 import * as Stream from "effect/Stream";
+import * as DesktopBrowserHost from "../preview/DesktopBrowserHost.ts";
 import { vi } from "vite-plus/test";
 
 vi.mock("electron", () => ({}));
@@ -191,6 +192,7 @@ const runStubbedDesktop = (stub: StubbedDesktop) =>
         Effect.provideService(DesktopWslBackend.DesktopWslBackend, {
           reconcile: Effect.void,
         } as DesktopWslBackend.DesktopWslBackend["Service"]),
+        Effect.provide(DesktopBrowserHost.layer),
         Effect.provideService(DesktopAppActivation.DesktopAppActivation, {
           start: stub.activationStarted
             ? Deferred.succeed(stub.activationStarted, undefined)

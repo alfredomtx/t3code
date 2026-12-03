@@ -6,6 +6,7 @@ import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 
+import { runStandaloneDesktopBrowser } from "../preview/StandaloneDesktopBrowser.ts";
 import * as NetService from "@t3tools/shared/Net";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as ElectronApp from "../electron/ElectronApp.ts";
@@ -335,6 +336,7 @@ const bootstrap = Effect.fn("desktop.bootstrap")(function* (backendStarted: bool
   );
 
   if (!settings.localEnvironmentEnabled) {
+    yield* runStandaloneDesktopBrowser.pipe(Effect.forkScoped);
     // The backend config refreshes the launcher when the local environment runs; an update may move the app.
     yield* DesktopCliShim.install;
     if (!(yield* Ref.get(state.quitting))) {

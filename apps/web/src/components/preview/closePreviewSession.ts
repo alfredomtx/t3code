@@ -10,7 +10,7 @@ import { rendersServerTabNatively } from "~/browser/previewRuntime";
 import { useClosedViewStore } from "~/closedViewStore";
 import { beginPreviewSessionClose, cancelPreviewSessionClose } from "~/previewStateStore";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
-import { primaryEnvironmentIdAtom } from "~/state/primaryEnvironment";
+import { localEnvironmentIdAtom } from "~/state/primaryEnvironment";
 
 interface ClosePreviewSessionInput<E> {
   readonly closePreview: (input: {
@@ -29,7 +29,7 @@ export async function closePreviewSession<E>(
   // server has unloaded it.
   const keepMounted = rendersServerTabNatively(
     input.threadRef.environmentId,
-    appAtomRegistry.get(primaryEnvironmentIdAtom),
+    appAtomRegistry.get(localEnvironmentIdAtom),
     input.snapshot,
   );
   if (!keepMounted) beginPreviewSessionClose(input.threadRef, input.tabId);

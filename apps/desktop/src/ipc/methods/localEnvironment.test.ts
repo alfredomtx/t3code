@@ -45,7 +45,10 @@ describe("local environment IPC", () => {
       } as DesktopEnvironment.DesktopEnvironment["Service"]);
       const read = getHostEnvironmentId
         .handler(undefined)
-        .pipe(Effect.provideService(DesktopEnvironment.DesktopEnvironment, environment));
+        .pipe(
+          Effect.provideService(DesktopEnvironment.DesktopEnvironment, environment),
+          Effect.provide(DesktopAppSettings.layerTest(DesktopAppSettings.DEFAULT_DESKTOP_SETTINGS)),
+        );
       assert.strictEqual(yield* read, null);
       assert.isFalse(yield* fs.exists(path.join(stateDir, "environment-id")));
       yield* fs.writeFileString(path.join(stateDir, "environment-id"), "  service-id\n");
