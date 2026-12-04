@@ -385,6 +385,7 @@ describe("thread links", () => {
 
   it.each([
     ['<span title="`">note</span>', "`code`"],
+    ['```<b title="`">', ""],
     [
       '<span title="` > [Hidden](t3-thread://v2/env/attribute)">note</span>',
       "`[Hidden](t3-thread://v2/env/code)`",
@@ -394,6 +395,32 @@ describe("thread links", () => {
     const markdown = `${html} [Thread](t3-thread://v2/env/id) ${code}`;
     expect(replaceThreadLinks(markdown, (link, label) => `{${link.threadId}: ${label}}`)).toBe(
       `${html} {id: Thread} ${code}`,
+    );
+  });
+
+  it("keeps code spans inside a raw HTML block literal when a fence follows", () => {
+    const markdown =
+      '<div title="`">\n`[Code](t3-thread://v2/env/code)` [Live](t3-thread://v2/env/live)\n</div>\n\n```\nx\n```';
+    expect(replaceThreadLinks(markdown, (link) => `{${link.threadId}}`)).toBe(
+      markdown.replace("[Live](t3-thread://v2/env/live)", "{live}"),
+    );
+  });
+
+  it.each(["```", "~~~"])("keeps a %s fence inside raw HTML literal", (fence) => {
+    const markdown =
+      '<div title="`">\n' +
+      `${fence}\n[Literal](t3-thread://v2/env/literal)\n${fence}\n` +
+      "[Live](t3-thread://v2/env/live)\n</div>";
+    expect(replaceThreadLinks(markdown, (link) => `{${link.threadId}}`)).toBe(
+      markdown.replace("[Live](t3-thread://v2/env/live)", "{live}"),
+    );
+  });
+
+  it("ends a raw HTML block's code-span search at the block", () => {
+    const markdown =
+      '<script title="`">\n`\n</script>\n[Live](t3-thread://v2/env/live) `\n\n```\nx\n```';
+    expect(replaceThreadLinks(markdown, (link) => `{${link.threadId}}`)).toBe(
+      markdown.replace("[Live](t3-thread://v2/env/live)", "{live}"),
     );
   });
 
