@@ -1,3 +1,4 @@
+import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { parsePullRequestAnchor, pullRequestLinkCommit } from "@t3tools/shared/pullRequestAnchor";
 import type { EnvironmentId, ProjectId, ScopedThreadRef } from "@t3tools/contracts";
@@ -122,13 +123,17 @@ export function useOpenChangeRequestLink(
   const openLink = useOpenLink(threadRef);
   return (event, targetUrl, targetThreadRef, targetEnvironmentId, onCommitUnavailable) => {
     if (!openInApp || shouldOpenPullRequestExternally(event)) return false;
-    const resolvedThreadRef = targetThreadRef ?? threadRef;
+    const clickedThreadRef = targetThreadRef ?? threadRef;
+    const resolvedThreadRef = clickedThreadRef ? rightPanelHostRef(clickedThreadRef) : undefined;
     const resolvedPanelRef = panelRef ?? resolvedThreadRef;
     const openPullRequest = () => {
       const target = pullRequestLinkPanelTarget({
         url: targetUrl,
-        environmentId: resolvedThreadRef?.environmentId ?? targetEnvironmentId,
-        projectId: commitThread?.projectId,
+        environmentId: clickedThreadRef?.environmentId ?? targetEnvironmentId,
+        projectId:
+          (clickedThreadRef && clickedThreadRef !== resolvedThreadRef
+            ? readThreadShell(clickedThreadRef)?.projectId
+            : undefined) ?? commitThread?.projectId,
         primaryEnvironmentId,
         lendHostProject: resolvedPanelRef !== undefined,
       });
@@ -216,6 +221,7 @@ export function useOpenChangeRequestLink(
     if (
       parsedCommit !== null &&
       commitThread &&
+      clickedThreadRef &&
       resolvedThreadRef &&
       commitProject?.environmentId === resolvedThreadRef.environmentId &&
       identity &&
@@ -225,6 +231,7 @@ export function useOpenChangeRequestLink(
       const commit = parsedCommit.link;
       event.preventDefault();
       event.stopPropagation();
+      const hostKey = scopedThreadKey(resolvedThreadRef);
       useRightPanelStore.getState().markUserAction(resolvedThreadRef);
       const deferredOpen = startDeferredChangeRequestLinkOpen(router, resolvedThreadRef);
       const baseRef = selectThreadBranchBaseRef(useDiffPanelStore.getState(), resolvedThreadRef);
@@ -244,6 +251,7 @@ export function useOpenChangeRequestLink(
         .then((result) => {
           if (
             !deferredOpen.isCurrent() ||
+            scopedThreadKey(rightPanelHostRef(clickedThreadRef)) !== hostKey ||
             selectThreadDiffPanelSelection(
               useDiffPanelStore.getState().byThreadKey,
               resolvedThreadRef,

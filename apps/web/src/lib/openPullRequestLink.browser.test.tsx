@@ -1,5 +1,5 @@
 import { useRouter } from "@tanstack/react-router";
-import { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import { EnvironmentId, ThreadId, type ScopedThreadRef } from "@t3tools/contracts";
 import { scopeThreadRef, scopedThreadKey } from "@t3tools/client-runtime/environment";
 import { AsyncResult } from "effect/reactivity";
 import { expect, it, vi } from "vite-plus/test";
@@ -11,6 +11,9 @@ const state = vi.hoisted(() => ({
   preview: vi.fn(),
   openLink: vi.fn(),
   projects: undefined as ReadonlyArray<unknown> | undefined,
+  threadShells: undefined as
+    | Readonly<Record<string, { projectId: string; worktreePath: string | null }>>
+    | undefined,
 }));
 vi.mock("../state/use-atom-query-runner", () => ({ useAtomQueryRunner: () => state.preview }));
 vi.mock("../browser/useOpenLink", () => ({ useOpenLink: () => state.openLink }));
@@ -23,7 +26,8 @@ vi.mock("../state/entities", async (original) => ({
   readProjects: () => state.projects ?? [project],
   useProjects: () => [project],
   readProject: () => project,
-  readThreadShell: () => ({ projectId: "project", worktreePath: null }),
+  readThreadShell: (ref: ScopedThreadRef) =>
+    state.threadShells?.[scopedThreadKey(ref)] ?? { projectId: "project", worktreePath: null },
 }));
 vi.mock("../state/server", async (original) => {
   const { Atom } = await import("effect/reactivity");
@@ -70,8 +74,14 @@ const commitUrl = `https://github.com/Effect-TS/effect/commit/${"a".repeat(40)}?
 const pullRequestUrl = "https://github.com/Effect-TS/effect/pull/86";
 const pullRequestCommitUrl = `https://github.com/Effect-TS/effect/pull/1/commits/${"a".repeat(40)}`;
 
-function CommitLink({ url = commitUrl }: { url?: string }) {
-  const open = useOpenChangeRequestLink(threadRef);
+function CommitLink({
+  url = commitUrl,
+  targetRef = threadRef,
+}: {
+  url?: string;
+  targetRef?: ScopedThreadRef;
+}) {
+  const open = useOpenChangeRequestLink(targetRef);
   return (
     <a href={url} onClick={(event) => open(event, url)}>
       Commit
@@ -119,6 +129,7 @@ function DeferredThreadLink({
 
 function setup() {
   state.projects = undefined;
+  state.threadShells = undefined;
   state.preview.mockReset().mockResolvedValue(AsyncResult.success({ sources: [] }));
   state.openLink.mockReset().mockResolvedValue(undefined);
   __setClientSettingsForTests({
@@ -385,3 +396,76 @@ it("invalidates a deferred PR reference after leaving and returning", async () =
   await act(() => screen.router?.history.push("/local/thread"));
   expect(isCurrent()).toBe(false);
 });
+
+it("opens a hosted side chat's commit link in its host workspace and Diff pane", async () => {
+  setup();
+  const sha = "a".repeat(40);
+  const hostRef = scopeThreadRef(environmentId, ThreadId.make("host-thread"));
+  const sideChatRef = scopeThreadRef(environmentId, ThreadId.make("side-chat"));
+  state.threadShells = {
+    [scopedThreadKey(hostRef)]: { projectId: "project", worktreePath: "/host-worktree" },
+    [scopedThreadKey(sideChatRef)]: { projectId: "project", worktreePath: "/side-worktree" },
+  };
+  state.preview.mockResolvedValue(
+    AsyncResult.success({ sources: [{ kind: "commit", headRef: sha }] }),
+  );
+  using _hosted = { [Symbol.dispose]: hostRightPanel(sideChatRef, hostRef) };
+  await using screen = await render(
+    <AppAtomRegistryProvider>
+      <CommitLink targetRef={sideChatRef} />
+    </AppAtomRegistryProvider>,
+  );
+  await screen.getByRole("link", { name: "Commit" }).click();
+  await vi.waitFor(() =>
+    expect(useDiffPanelStore.getState().byThreadKey).toEqual({
+      [scopedThreadKey(hostRef)]: { kind: "commit", sha, baseRef: null },
+    }),
+  );
+  expect(state.preview).toHaveBeenCalledWith({
+    environmentId,
+    input: expect.objectContaining({ cwd: "/host-worktree", commitSha: sha }),
+  });
+  expect(useRightPanelStore.getState().byThreadKey[scopedThreadKey(hostRef)]).toMatchObject({
+    isOpen: true,
+    activeSurfaceId: "diff",
+  });
+  expect(useRightPanelStore.getState().byThreadKey[scopedThreadKey(sideChatRef)]).toBeUndefined();
+});
+
+it.each([
+  [
+    "the host panel switches tabs",
+    ({ hostRef }: { hostRef: ScopedThreadRef }) =>
+      act(() => useRightPanelStore.getState().open(hostRef, "files")),
+    "files",
+  ],
+  ["the side chat is unhosted", ({ unhost }: { unhost: () => void }) => unhost(), null],
+] as const)(
+  "drops a slow side-chat commit link when %s",
+  async (_case, interrupt, expectedActiveSurfaceId) => {
+    setup();
+    const sha = "a".repeat(40);
+    const hostRef = scopeThreadRef(environmentId, ThreadId.make("host-thread"));
+    const sideChatRef = scopeThreadRef(environmentId, ThreadId.make("side-chat"));
+    const commitLookup = Promise.withResolvers<unknown>();
+    state.preview.mockReturnValue(commitLookup.promise);
+    const unhost = hostRightPanel(sideChatRef, hostRef);
+    using _hosted = { [Symbol.dispose]: unhost };
+    await using screen = await render(
+      <AppAtomRegistryProvider>
+        <CommitLink targetRef={sideChatRef} />
+      </AppAtomRegistryProvider>,
+    );
+    await screen.getByRole("link", { name: "Commit" }).click();
+    expect(state.preview).toHaveBeenCalledOnce();
+    await interrupt({ hostRef, unhost });
+    await act(async () =>
+      commitLookup.resolve(AsyncResult.success({ sources: [{ kind: "commit", headRef: sha }] })),
+    );
+    expect(useDiffPanelStore.getState().byThreadKey).toEqual({});
+    expect(
+      useRightPanelStore.getState().byThreadKey[scopedThreadKey(hostRef)]?.activeSurfaceId ?? null,
+    ).toBe(expectedActiveSurfaceId);
+    expect(useRightPanelStore.getState().byThreadKey[scopedThreadKey(sideChatRef)]).toBeUndefined();
+  },
+);

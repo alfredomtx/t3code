@@ -252,6 +252,7 @@ describe("runMigrations", () => {
           [128, "PullRequestThreadIndex"],
           [129, "WorkflowRunReferenceLookup"],
           [130, "ScheduledTaskPendingOutcome"],
+          [131, "ScheduledRunPromptIndex"],
         ]);
         assert.deepStrictEqual(
           yield* sql`SELECT * FROM workflow_opened_run_receipts`,
@@ -307,7 +308,9 @@ describe("runMigrations", () => {
       const sql = yield* SqlClient.SqlClient;
       yield* runMigrations({ toMigrationInclusive: 129 });
       const before = yield* history;
-      assert.deepStrictEqual(yield* runMigrations(), [[130, "ScheduledTaskPendingOutcome"]]);
+      assert.deepStrictEqual(yield* runMigrations({ toMigrationInclusive: 130 }), [
+        [130, "ScheduledTaskPendingOutcome"],
+      ]);
       assert.deepStrictEqual((yield* history).slice(0, 129), before);
       const columns = yield* sql<{
         readonly name: string;
@@ -321,6 +324,9 @@ describe("runMigrations", () => {
         { name: "pending_outcome_message_id", type: "TEXT", notnull: 0 },
         { name: "pending_outcome_thread_id", type: "TEXT", notnull: 0 },
       ]);
+      const published = yield* history;
+      assert.deepStrictEqual(yield* runMigrations(), [[131, "ScheduledRunPromptIndex"]]);
+      assert.deepStrictEqual((yield* history).slice(0, 130), published);
       assert.deepStrictEqual(yield* runMigrations(), []);
     }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
   );
