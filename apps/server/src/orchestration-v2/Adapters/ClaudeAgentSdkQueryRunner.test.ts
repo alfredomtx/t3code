@@ -430,7 +430,8 @@ describe.skipIf(HostProcess.Platform.defaultValue() === "win32")("Claude CLI pro
       const cli = fakeClaudeCli(
         [
           'dir=$(dirname "$0")',
-          `perl -e 'setpgrp(0, 0); exec @ARGV' sh -c 'sleep 600 > "$1/alive" & echo $! > "$1/leftover.pid"' sh "$dir"`,
+          // macOS ps hides the launch environment of system binaries such as /bin/sleep.
+          `perl -e 'setpgrp(0, 0); exec @ARGV' sh -c '"$2" -e "setTimeout(() => {}, 600000)" > "$1/alive" & echo $! > "$1/leftover.pid"' sh "$dir" ${JSON.stringify(process.execPath)}`,
           "cat > /dev/null",
         ].join("\n"),
       );

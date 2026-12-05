@@ -134,6 +134,7 @@ vi.mock(import("@t3tools/client-runtime/change-request-links"), async (original)
   findProjectForChangeRequest: ((projects: readonly { id: ProjectId }[]) => projects[0]) as never,
 }));
 
+import { MarkdownFileLink } from "./chat/MarkdownFileLink";
 import ChatMarkdown from "./ChatMarkdown";
 
 import { PullRequestMarkdown } from "./pullRequest/PullRequestMarkdown";
@@ -297,6 +298,27 @@ it.each(["link-to-thread"])("rechecks %s after a native context menu returns", a
         number: 42,
       }),
     }),
+  );
+});
+
+it("preserves keyboard activation of a file-options button", async () => {
+  using _setup = setup();
+  await using screen = await render(
+    <MarkdownFileLink
+      environmentId={null}
+      href="readme.md"
+      targetPath="readme.md"
+      iconPath="readme.md"
+      workspaceRelativePath="readme.md"
+      panelPath={null}
+      label="Readme"
+      copyMarkdown="[Readme](readme.md)"
+      theme="dark"
+      onOpenInPanel={vi.fn()}
+      resolveDragPath={async () => "/work/readme.md"}
+      resolveCopyPaths={async () => ({ relativePath: "readme.md", fullPath: "/work/readme.md" })}
+      openInEditorMenuLabel="Open in editor"
+    />,
   );
   const button = screen.container.querySelector("button")!;
   button.focus();

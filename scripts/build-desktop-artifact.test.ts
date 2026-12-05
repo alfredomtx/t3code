@@ -9,6 +9,7 @@ import { assert, it } from "@effect/vitest";
 import * as ConfigProvider from "effect/ConfigProvider";
 import * as FileSystem from "effect/FileSystem";
 import * as Effect from "effect/Effect";
+import * as PlatformError from "effect/PlatformError";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
@@ -21,6 +22,11 @@ import {
   readWorkspaceConfig,
   createBuildConfig,
   DESKTOP_FILE_EXCLUSIONS,
+  DesktopBuildManifestRestoreError,
+  InvalidMacPasskeyRpDomainError,
+  InvalidMacPasskeyPublishableKeyError,
+  MacPasskeySigningConfigurationResolutionError,
+  MissingMacPasskeyProvisioningProfileError,
   packWindowsServerAsar,
   renderMacPasskeyEntitlements,
   resolveMacFileExclusions,

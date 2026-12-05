@@ -795,6 +795,10 @@ it.each(["", "an unsaved note"])(
     await using _app = await render(<AppRoot router={router} />, { router: false });
     const reply = page.getByText(`Answer 0 for ${thread.id}.`, { exact: true });
     await expect.element(reply).toBeVisible();
+    await vi.waitFor(() =>
+      expect(dispatchedCommands()).toEqual([expect.objectContaining({ type: "thread.visit" })]),
+    );
+    const entryCommands = [...dispatchedCommands()];
     await userEvent.tripleClick(reply);
     const comment = page.getByLabelText("Comment on selected text");
     await expect.element(comment).toHaveFocus();
@@ -808,6 +812,6 @@ it.each(["", "an unsaved note"])(
         page.getByRole("button", { name: /(?:Add|Edit) (?:comment to citation|citation comment)/ }),
       )
       .not.toBeInTheDocument();
-    expect(dispatchedCommands()).toEqual([]);
+    expect(dispatchedCommands()).toEqual(entryCommands);
   },
 );

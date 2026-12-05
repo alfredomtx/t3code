@@ -33,6 +33,7 @@ import * as CommandReceiptStore from "../orchestration-v2/CommandReceiptStore.ts
 import * as EffectWorker from "../orchestration-v2/EffectWorker.ts";
 import * as EventSink from "../orchestration-v2/EventSink.ts";
 import * as Orchestrator from "../orchestration-v2/Orchestrator.ts";
+import * as ProjectStore from "../orchestration-v2/ProjectStore.ts";
 import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 import * as ProviderAdapterRegistry from "../orchestration-v2/ProviderAdapterRegistry.ts";
 import * as ThreadLaunchService from "../orchestration-v2/ThreadLaunchService.ts";
@@ -89,6 +90,18 @@ const cancelBackgroundOnlyTask = (
   Effect.scoped(
     Effect.gen(function* () {
       const cwd = yield* checkpointWorkspace(`task-cancel-background-${background}`);
+      const projectId = ProjectId.make("project:task-cancel");
+      const createdAt = DateTime.formatIso(yield* DateTime.now);
+      const project = {
+        id: projectId,
+        title: "Task cancellation",
+        workspaceRoot: cwd,
+        defaultModelSelection: null,
+        scripts: [],
+        createdAt,
+        updatedAt: createdAt,
+        deletedAt: null,
+      };
       const turns: Array<{
         readonly turn: ProviderAdapter.ProviderAdapterV2TurnInput;
         readonly events: Queue.Queue<ProviderAdapter.ProviderAdapterV2Event>;
@@ -228,13 +241,18 @@ const cancelBackgroundOnlyTask = (
       );
       const layerTest = layerOrchestratorService.pipe(
         Layer.provideMerge(layerOrchestration),
+        Layer.provideMerge(ProjectStore.layer.pipe(Layer.provide(databaseLayer))),
         Layer.provide(
           Layer.mergeAll(
             layerAdapters,
             Layer.mock(ProviderRegistry.ProviderRegistry)({
               getProviders: Effect.succeed([provider]),
             }),
-            Layer.mock(ProjectService.ProjectService)({}),
+            Layer.mock(ProjectService.ProjectService)({
+              getById: (id) =>
+                id === projectId ? Effect.succeedSome(project) : Effect.succeedNone,
+              workspaceScanDirectory: Effect.succeed,
+            }),
             Layer.mock(SecretRequests.SecretRequests)({}),
             Layer.mock(RemoteDelegation.RemoteDelegation)({}),
             ServerSettings.layerTest(),
@@ -269,11 +287,25 @@ const cancelBackgroundOnlyTask = (
           watch(
             (event) => event.type === "provider-turn.updated" && event.payload.status === "running",
           );
+        const projects = yield* ProjectStore.ProjectStoreV2;
+        yield* projects.apply({
+          sequence: 0,
+          eventId: EventId.make("project:create:task-cancel"),
+          aggregateKind: "project",
+          aggregateId: projectId,
+          occurredAt: createdAt,
+          commandId: null,
+          causationEventId: null,
+          correlationId: null,
+          metadata: {},
+          type: "project.created",
+          payload: { ...project, projectId },
+        });
         yield* orchestrator.dispatch({
           type: "thread.create",
           commandId: CommandId.make("create-parent"),
           threadId: parentThreadId,
-          projectId: ProjectId.make("project:task-cancel"),
+          projectId,
           title: "Parent",
           modelSelection,
           runtimeMode: "full-access",
