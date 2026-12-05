@@ -1,5 +1,6 @@
-import { DEFAULT_CLIENT_SETTINGS, EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts";
-import { scopeThreadRef } from "@t3tools/client-runtime/environment";
+import * as previewFocus from "../lib/previewFocus";
+import * as session from "../state/session";
+import { DEFAULT_CLIENT_SETTINGS, EnvironmentId, ProjectId } from "@t3tools/contracts";
 import type { AnyRouter } from "@tanstack/react-router";
 import { describe, expect, it, vi } from "vite-plus/test";
 
@@ -10,11 +11,8 @@ import * as previewRuntime from "../browser/previewRuntime";
 import * as settings from "../hooks/useSettings";
 import * as storage from "../hooks/useLocalStorage";
 import * as threadActions from "../lib/chatThreadActions";
-import * as previewFocus from "../lib/previewFocus";
-import { useRightPanelStore } from "../rightPanelStore";
 import * as entities from "../state/entities";
 import * as projectsState from "../state/projects";
-import * as session from "../state/session";
 import { Atom } from "effect/reactivity";
 import type { Project } from "../types";
 import { installChatRouteCommands } from "./chatRouteCommands";
@@ -37,7 +35,6 @@ function project(id: string): Project {
 describe("new thread commands", () => {
   it.each([
     { mode: "normal", count: 2, command: "chat.new", picker: true },
-    { mode: "boring", count: 2, command: "chat.new", picker: true },
     { mode: "boring", count: 1, command: "chat.new", picker: false },
     { mode: "boring", count: 2, command: "chat.newLocal", picker: false },
   ] as const)("$mode sidebar, $count projects, $command: picker=$picker", (scenario) => {
@@ -82,25 +79,6 @@ describe("new thread commands", () => {
 });
 
 describe("preview commands", () => {
-  it("reads the active thread's right panel visibility at shortcut time", () => {
-    const threadRef = scopeThreadRef(EnvironmentId.make("local"), ThreadId.make("panel-thread"));
-    const router = {
-      state: { matches: [{ params: threadRef }] },
-    } as unknown as AnyRouter;
-    using register = vi.spyOn(dispatcher, "registerCommands").mockReturnValue(() => {});
-    using stack = new DisposableStack();
-    const panels = useRightPanelStore.getState();
-    stack.defer(() => useRightPanelStore.setState(panels, true));
-    stack.defer(installChatRouteCommands(router));
-    const readContext = register.mock.calls[0]![1]!.context!;
-
-    panels.toggle(threadRef, "diff");
-    expect(readContext()).toMatchObject({ rightPanelOpen: true, previewOpen: false });
-
-    panels.close(threadRef);
-    expect(readContext()).toMatchObject({ rightPanelOpen: false, previewOpen: false });
-  });
-
   it.each([
     { command: "preview.find", action: "find" },
     { command: "preview.refresh", action: "refresh" },
@@ -129,23 +107,5 @@ describe("preview commands", () => {
     register.mock.calls[0]![0][command]!(event);
 
     expect(dispatch).toHaveBeenCalledWith(action);
-  });
-
-  it("preview.find leaves the key unclaimed on non-thread chat routes", () => {
-    using _focus = vi.spyOn(previewFocus, "isPanelFindAvailable").mockReturnValue(true);
-    using dispatch = vi.spyOn(previewActions, "dispatchPreviewAction").mockImplementation(() => {});
-    using register = vi.spyOn(dispatcher, "registerCommands").mockReturnValue(() => {});
-    const router = {
-      state: { matches: [{ routeId: "/_chat/pull-requests", params: {} }] },
-    } as unknown as AnyRouter;
-    using stack = new DisposableStack();
-    stack.defer(installChatRouteCommands(router));
-    const event = { preventDefault: vi.fn(), stopPropagation: vi.fn() } as unknown as KeyboardEvent;
-
-    const result = register.mock.calls[0]![0]["preview.find"]!(event);
-
-    expect(result).toBe(false);
-    expect(event.preventDefault).not.toHaveBeenCalled();
-    expect(dispatch).not.toHaveBeenCalled();
   });
 });

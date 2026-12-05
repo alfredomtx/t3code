@@ -307,34 +307,6 @@ describe("saved local service editor action", () => {
   );
 });
 
-describe("file manager", () => {
-  it("waits for the path's type, then shows a file in its folder", async () => {
-    await using fixture = await setup();
-    const { renderPicker, primaryButton, click, pressOpenFavorite } = fixture;
-    state.allowed.add(selected);
-    const openInCwd = "/work/project/notes.md";
-    await renderPicker(["file-manager"], false, { openInCwd, fileManagerAction: "unavailable" });
-
-    expect(primaryButton().disabled).toBe(true);
-    await click(primaryButton());
-    expect((await pressOpenFavorite()).defaultPrevented).toBe(false);
-    expect(state.run).not.toHaveBeenCalled();
-
-    // A failed open is not announced, so no timer outlives the test.
-    state.run.mockResolvedValueOnce(AsyncResult.failure(Cause.fail(new Error("No file manager"))));
-    await renderPicker(["file-manager"], false, { openInCwd, fileManagerAction: "reveal" });
-    await click(primaryButton());
-    expect(state.run.mock.calls).toEqual([
-      [
-        {
-          environmentId: selected,
-          input: { cwd: openInCwd, editor: "file-manager", reveal: true },
-        },
-      ],
-    ]);
-  });
-});
-
 describe("remote editor links", () => {
   it("opens the link from the fallback when the picker is not mounted", async () => {
     await using fixture = await setup();

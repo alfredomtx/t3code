@@ -1,7 +1,9 @@
-import { assert, describe, it } from "@effect/vitest";
-import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as FileSystem from "effect/FileSystem";
+
+import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as Path from "effect/Path";
+import { getHostEnvironmentId } from "./localEnvironment.ts";
+import { assert, describe, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 
@@ -13,11 +15,7 @@ import * as ElectronApp from "../../electron/ElectronApp.ts";
 import * as ElectronTheme from "../../electron/ElectronTheme.ts";
 import * as DesktopAppSettings from "../../settings/DesktopAppSettings.ts";
 import * as DesktopWindow from "../../window/DesktopWindow.ts";
-import {
-  getHostEnvironmentId,
-  getLocalEnvironmentEnabled,
-  setLocalEnvironmentEnabled,
-} from "./localEnvironment.ts";
+import { getLocalEnvironmentEnabled, setLocalEnvironmentEnabled } from "./localEnvironment.ts";
 
 const layerUnusedLifecycleRuntime = Layer.mergeAll(
   DesktopShutdown.layer,

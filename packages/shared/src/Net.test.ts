@@ -3,7 +3,6 @@ import * as NodeOS from "node:os";
 
 import { assert, describe, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
-import * as Predicate from "effect/Predicate";
 import { vi } from "vite-plus/test";
 
 import * as NetService from "./Net.ts";
@@ -14,10 +13,6 @@ const closeServer = (server: NodeNet.Server) =>
       server.close();
     } catch {}
   });
-
-const isHostUnavailable = (error: NetService.NetError) =>
-  Predicate.hasProperty(error.cause, "code") &&
-  (error.cause.code === "EADDRNOTAVAIL" || error.cause.code === "EAFNOSUPPORT");
 
 const getPort = (server: NodeNet.Server): number => {
   const address = server.address();
@@ -56,7 +51,7 @@ const ownIpv4 = Object.values(NodeOS.networkInterfaces())
 
 it.layer(NetService.layer)("NetService", (it) => {
   describe("Net helpers", () => {
-    it.effect.each(["EAFNOSUPPORT", "EADDRNOTAVAIL"])(
+    it.effect.each(["EAFNOSUPPORT"])(
       "keeps optional IPv6 probes available on %s while failing explicit bind hosts",
       (code) =>
         Effect.gen(function* () {

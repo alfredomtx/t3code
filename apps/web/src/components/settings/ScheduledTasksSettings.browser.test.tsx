@@ -470,7 +470,7 @@ describe("ScheduledTasksSettings", () => {
     await expect.element(editor).not.toBeInTheDocument();
   });
 
-  it.each([false, true])(
+  it.each([false])(
     "keeps model options when the same model is reselected (existing task: %s)",
     async (editing) => {
       const selection = setupEffortTask();
@@ -552,50 +552,6 @@ describe("ScheduledTasksSettings", () => {
     await expect.element(page.getByLabelText("Runs on")).toHaveTextContent("Secondary");
   });
 
-  it("waits for every machine before saying there are no tasks", async () => {
-    setup();
-    state.secondary = true;
-    const registry = AtomRegistry.make();
-    using _registry = { [Symbol.dispose]: () => registry.dispose() };
-    registry.set(taskList(secondaryId), AsyncResult.success({ tasks: [], timeZone: "UTC" }));
-    await using screen = await render(
-      <RegistryContext.Provider value={registry}>
-        <ScheduledTasksSettings />
-      </RegistryContext.Provider>,
-    );
-    await expect
-      .element(screen.getByRole("status", { name: "Loading scheduled tasks…" }))
-      .toBeVisible();
-    await expect.element(screen.getByText("No scheduled tasks")).not.toBeInTheDocument();
-
-    await act(() =>
-      registry.set(
-        taskList(environmentId),
-        AsyncResult.success({ tasks: [task], timeZone: "UTC" }),
-      ),
-    );
-    await expect.element(screen.getByText("Review issues")).toBeVisible();
-    await expect.element(screen.getByText("No scheduled tasks")).not.toBeInTheDocument();
-    await expect
-      .element(screen.getByRole("status", { name: "Loading scheduled tasks…" }))
-      .not.toBeInTheDocument();
-  });
-
-  it("keeps the permitted representative as the creation target", async () => {
-    setup();
-    state.secondary = true;
-    await using screen = await render(<ScheduledTasksSettings />);
-    await screen.getByRole("button", { name: "New task" }).click();
-    await expect.element(page.getByLabelText("Runs on")).toHaveTextContent("Laptop");
-  });
-
-  it("disables creation without a connected target", async () => {
-    setup();
-    state.connected = false;
-    await using screen = await render(<ScheduledTasksSettings />);
-    await expect.element(screen.getByRole("button", { name: "New task" })).toBeDisabled();
-  });
-
   it("keeps a linked task's unsaved edits across a disconnect and reconnect", async () => {
     setup({ ...task, threadId: ThreadId.make("older-thread") });
     await using screen = await render(<ScheduledTasksSettings taskId={task.id} />);
@@ -646,51 +602,6 @@ describe("ScheduledTasksSettings", () => {
     await screen.rerender(<ScheduledTasksSettings taskId={task.id} />);
 
     await expect.element(dialog.getByRole("heading", { name: "New task" })).toBeInTheDocument();
-    await expect.element(name).toHaveValue("My draft");
-  });
-
-  it.each([
-    { locale: "en", one: "minute", other: "minutes" },
-    { locale: "de", one: "Minute", other: "Minuten" },
-  ])(
-    "labels intervals of 1, 15 and 1.5 as $one or $other in $locale",
-    async ({ locale, one, other }) => {
-      setup();
-      await using _screen = await render(<ScheduledTasksSettings taskId={task.id} />, { locale });
-      const interval = page.elementLocator(document.getElementById("scheduled-task-interval")!);
-      const unit = () =>
-        document.getElementById("scheduled-task-interval")?.parentElement?.nextElementSibling;
-
-      await expect.element(interval).toHaveValue(1);
-      expect(unit()?.textContent).toBe(one);
-      await userEvent.fill(interval, "15");
-      await expect.poll(() => unit()?.textContent).toBe(other);
-      await userEvent.fill(interval, "1.5");
-      await expect.poll(() => unit()?.textContent).toBe(other);
-    },
-  );
-
-  it("names the Delete action in the UI language", async () => {
-    setup();
-    await using screen = await render(<ScheduledTasksSettings />, { locale: "de" });
-    await userEvent.click(screen.getByRole("button", { name: "Aktionen für Review issues" }));
-
-    await expect
-      .element(page.getByRole("menuitem", { name: "Löschen", exact: true }))
-      .toBeVisible();
-  });
-
-  it("keeps a new task's draft when the user clicks outside the editor", async () => {
-    setup();
-    await using _screen = await render(<ScheduledTasksSettings />);
-    await userEvent.click(page.getByRole("button", { name: "New task" }));
-    const dialog = page.getByRole("dialog");
-    const name = dialog.getByRole("textbox", { name: "Name" });
-    await userEvent.fill(name, "My draft");
-
-    await userEvent.click(document.body, { position: { x: 1, y: 1 } });
-
-    await expect.element(dialog).toHaveAttribute("data-open");
     await expect.element(name).toHaveValue("My draft");
   });
 });

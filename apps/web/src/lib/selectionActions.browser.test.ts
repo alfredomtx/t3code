@@ -1,7 +1,7 @@
-import { describe, expect, it, vi } from "vite-plus/test";
-
 import { fakeTimers } from "../../test/render";
-import { observeSelectionActions, SELECTION_MULTI_CLICK_INTERVAL_MS } from "./selectionActions";
+import { SELECTION_MULTI_CLICK_INTERVAL_MS } from "./selectionActions";
+import { describe, expect, it, vi } from "vite-plus/test";
+import { observeSelectionActions } from "./selectionActions";
 
 describe("observeSelectionActions", () => {
   it.each([

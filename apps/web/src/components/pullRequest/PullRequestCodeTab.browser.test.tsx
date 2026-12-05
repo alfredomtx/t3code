@@ -1,3 +1,6 @@
+import { WorkerPoolManager } from "@pierre/diffs/worker";
+import { createWorkspaceFocusController, workspaceAreaProps } from "~/lib/workspaceFocus";
+import { act, stubGlobal } from "../../../test/render";
 import * as Cause from "effect/Cause";
 import { RegistryContext } from "@effect/atom-react";
 import { AsyncResult, AtomRegistry } from "effect/reactivity";
@@ -146,10 +149,7 @@ vi.mock(import("~/state/pullRequests"), async (original) => {
     },
   };
 });
-
-import { WorkerPoolManager } from "@pierre/diffs/worker";
-import { createWorkspaceFocusController, workspaceAreaProps } from "~/lib/workspaceFocus";
-import { act, render, stubGlobal } from "../../../test/render";
+import { render } from "../../../test/render";
 import PullRequestCodeTab from "./PullRequestCodeTab";
 import { ToastProvider } from "../ui/toast";
 import {

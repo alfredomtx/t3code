@@ -5,6 +5,7 @@ import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 import * as Effect from "effect/Effect";
 import * as SqlClient from "effect/sql/SqlClient";
 
+import { liveReadableSearchText } from "../../orchestration-v2/liveMessageSearchIndex.ts";
 import { migrationManifest, runMigrations } from "../Migrations.ts";
 
 const quote = serializeAssistantCitation({
@@ -133,5 +134,80 @@ it.effect.each([true, false])("normalizes historical citations with FTS=%s", (wi
         ? [{ message_id: "a-first" }, { message_id: "z-later" }]
         : [{ message_id: "a-first" }],
     );
+  }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
+);
+
+it.effect("cleans the index from Personal 131 without losing normalized citations", () =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    const plain = "Read [the guide](https://example.test/doc) now";
+    const plainPayload = JSON.stringify({ text: plain });
+    const literal = `${quote} [&#91;guide&#93;(https://inner.test)](https://outer.test)`;
+    const literalSearchText = "Beacon [guide](https://inner.test)";
+    const insertMessage = (id: string, body: string, text: string | null) => sql`
+      INSERT INTO orchestration_v2_projection_messages (
+        message_id, thread_id, role, streaming, created_at, updated_at, payload_json, search_text
+      ) VALUES (${id}, 'thread:fixture', 'user', 0, '2026-11-01', '2026-11-01', ${body}, ${text})
+    `;
+    yield* runMigrations({ toMigrationInclusive: 123 });
+    yield* sql`
+      INSERT INTO orchestration_v2_projection_threads (
+        thread_id, project_id, title, default_provider, runtime_mode, interaction_mode,
+        created_at, updated_at, payload_json
+      ) VALUES (
+        'thread:side', 'project:fixture', 'Side', 'codex', 'full-access', 'default',
+        '2026-11-01', '2026-11-01', '{"lineage":{"sideChat":true}}'
+      )
+    `;
+    yield* sql`
+      INSERT INTO orchestration_v2_projection_messages (
+        message_id, thread_id, role, streaming, created_at, updated_at, payload_json, search_text
+      ) VALUES
+        ('quoted', 'thread:fixture', 'user', 0, '2026-11-01', '2026-11-01', ${payload}, ${oldSearchText}),
+        ('notice', 'thread:side', 'user', 0, '2026-11-01', '2026-11-01',
+          ${JSON.stringify({ text: "Generatednotice" })}, 'Generatednotice')
+    `;
+    yield* insertMessage("old-literal", JSON.stringify({ text: literal }), literal);
+    yield* runMigrations({ toMigrationInclusive: 131 });
+    yield* insertMessage("old-plain", plainPayload, null);
+    const matches = (phrase: string) => sql<{ message_id: string }>`
+      SELECT messages.message_id
+      FROM orchestration_v2_message_search AS search
+      JOIN orchestration_v2_projection_messages AS messages ON messages.rowid = search.rowid
+      WHERE orchestration_v2_message_search MATCH ${phrase}
+      ORDER BY messages.message_id
+    `;
+    assert.deepStrictEqual(yield* matches('"generatednotice"'), [{ message_id: "notice" }]);
+
+    assert.isEmpty(yield* matches('"read the guide"'));
+    assert.deepStrictEqual(yield* runMigrations(), migrationManifest.slice(131));
+    yield* insertMessage("new-plain", plainPayload, liveReadableSearchText(plain));
+    yield* insertMessage(
+      "new-literal",
+      JSON.stringify({ text: literal }),
+      liveReadableSearchText(literal),
+    );
+    assert.deepStrictEqual(yield* matches('"read the guide"'), [
+      { message_id: "new-plain" },
+      { message_id: "old-plain" },
+    ]);
+    assert.deepStrictEqual(yield* matches('"beacon _guide_"'), [{ message_id: "quoted" }]);
+    assert.deepStrictEqual(yield* matches('"inner.test"'), [
+      { message_id: "new-literal" },
+      { message_id: "old-literal" },
+    ]);
+    assert.deepStrictEqual(
+      yield* sql`SELECT search_text FROM orchestration_v2_projection_messages
+        WHERE message_id IN ('new-literal', 'old-literal') ORDER BY message_id`,
+      [{ search_text: literalSearchText }, { search_text: literalSearchText }],
+    );
+    assert.isEmpty(yield* matches('"zirconmarker"'));
+    assert.isEmpty(yield* matches('"generatednotice"'));
+    assert.deepStrictEqual(
+      yield* sql`SELECT payload_json, search_text FROM orchestration_v2_projection_messages
+        WHERE message_id = 'quoted'`,
+      [{ payload_json: payload, search_text: newSearchText }],
+    );
+    assert.isEmpty(yield* runMigrations());
   }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
 );
