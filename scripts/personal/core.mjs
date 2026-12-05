@@ -126,6 +126,51 @@ const buildLinks = new Map([
     "apps/mobile/modules/t3-voice-transcription/ios/AppleSpeechEngine.swift",
     { target: "native/apple-speech/AppleSpeechEngine.swift", mode: "100644 blob" },
   ],
+  [
+    "apps/mobile-nitro/Modules/T3Highlights/lexer/Vendor",
+    { target: "apps/mobile/modules/t3-highlights/Vendor", mode: "040000 tree" },
+  ],
+  [
+    "apps/mobile-nitro/Modules/T3Highlights/lexer/generated",
+    { target: "apps/mobile/modules/t3-highlights/cpp/generated", mode: "040000 tree" },
+  ],
+  [
+    "apps/mobile-nitro/Modules/T3Highlights/lexer/include/t3_highlights.h",
+    { target: "apps/mobile/modules/t3-highlights/cpp/t3_highlights.h", mode: "100644 blob" },
+  ],
+  [
+    "apps/mobile-nitro/Modules/T3Highlights/lexer/t3_highlights.c",
+    { target: "apps/mobile/modules/t3-highlights/cpp/t3_highlights.c", mode: "100644 blob" },
+  ],
+  [
+    "apps/mobile-nitro/Modules/T3Terminal/Vendor",
+    { target: "apps/mobile/modules/t3-terminal/Vendor", mode: "040000 tree" },
+  ],
+  [
+    "apps/mobile-nitro/Modules/T3Terminal/core/TerminalOutputBuffer.swift",
+    {
+      target: "apps/mobile/modules/t3-terminal/ios/TerminalOutputBuffer.swift",
+      mode: "100644 blob",
+    },
+  ],
+  [
+    "apps/mobile-nitro/Modules/T3Terminal/core/TerminalTextSelectionViewController.swift",
+    {
+      target: "apps/mobile/modules/t3-terminal/ios/TerminalTextSelectionViewController.swift",
+      mode: "100644 blob",
+    },
+  ],
+  [
+    "apps/mobile-nitro/Modules/T3Terminal/core/VTTerminalViewport.swift",
+    { target: "apps/mobile/modules/t3-terminal/ios/VTTerminalViewport.swift", mode: "100644 blob" },
+  ],
+  [
+    "apps/mobile-nitro/Modules/T3UIKit/ios/T3SocksListener.swift",
+    {
+      target: "apps/mobile/modules/t3-preview-tunnel/ios/T3SocksListener.swift",
+      mode: "100644 blob",
+    },
+  ],
 ]);
 
 async function isCommittedBuildLink(root, file, runGit) {

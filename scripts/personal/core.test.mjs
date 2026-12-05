@@ -178,6 +178,53 @@ NodeTest.test("build inputs accept only the known committed internal links", () 
 );
 
 NodeTest.test(
+  "build inputs require the committed Nitro vendor link and its internal directory",
+  () =>
+    temporary(async (root) => {
+      const file = "apps/mobile-nitro/Modules/T3Highlights/lexer/Vendor";
+      const target = "apps/mobile/modules/t3-highlights/Vendor";
+      const link = NodePath.join(root, file);
+      const targetDir = NodePath.join(root, target);
+      const relativeTarget = NodePath.relative(NodePath.dirname(link), targetDir);
+      await NodeFSP.mkdir(NodePath.dirname(link), { recursive: true });
+      await NodeFSP.mkdir(targetDir, { recursive: true });
+      await NodeFSP.writeFile(NodePath.join(targetDir, "lexer.h"), "fixture");
+      await NodeFSP.symlink(relativeTarget, link);
+      const env = Object.fromEntries(
+        Object.entries(process.env).filter(([key]) => !key.startsWith("GIT_")),
+      );
+      const git = (...args) =>
+        NodeChildProcess.execFileSync("git", args, {
+          cwd: root,
+          encoding: "utf8",
+          env: { ...env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" },
+        });
+      const commit = (message) =>
+        git("-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "-qm", message);
+      const validate = () => assertBuildEnvironment(root, (args) => git(...args));
+      const rejected = /linked input: apps\/mobile-nitro\/Modules\/T3Highlights\/lexer\/Vendor/u;
+      git("init", "-q", "--template=");
+      git("add", "--", target);
+      commit("vendor");
+      await NodeAssert.rejects(validate(), rejected);
+
+      git("add", "--", file);
+      commit("link");
+      await validate();
+
+      await NodeFSP.unlink(link);
+      await NodeFSP.symlink(targetDir, link);
+      await NodeAssert.rejects(validate(), rejected);
+
+      await NodeFSP.unlink(link);
+      await NodeFSP.symlink(relativeTarget, link);
+      await NodeFSP.rm(targetDir, { recursive: true });
+      await NodeFSP.symlink(NodeOS.tmpdir(), targetDir);
+      await NodeAssert.rejects(validate(), /linked input/u);
+    }),
+);
+
+NodeTest.test(
   "draft retries replace corrupt assets, verify uploaded bytes, and preserve published assets",
   () =>
     temporary(async (root) => {
