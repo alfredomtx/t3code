@@ -56,6 +56,9 @@ it.effect("appends upstream migrations after published Personal migration 108", 
       [132, "RunRestartContinuationIndex"],
       [133, "PendingSettleScripts"],
       [134, "CleanMessageSearchIndex"],
+      [135, "WorkflowRunResultPreviews"],
+      [136, "DropCommandReceiptSequenceIndex"],
+      [137, "StripStoredToolOutputImageBytes"],
     ]);
     assert.deepStrictEqual(yield* runMigrations(), []);
   }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
@@ -149,6 +152,9 @@ describe("V2 preview upgrade", () => {
         [132, "RunRestartContinuationIndex"],
         [133, "PendingSettleScripts"],
         [134, "CleanMessageSearchIndex"],
+        [135, "WorkflowRunResultPreviews"],
+        [136, "DropCommandReceiptSequenceIndex"],
+        [137, "StripStoredToolOutputImageBytes"],
       ]);
       assert.deepStrictEqual(yield* runMigrations(), []);
       assert.deepStrictEqual(yield* sql`SELECT * FROM orchestration_v2_legacy_imports`, imports);
@@ -306,6 +312,9 @@ describe("V2 preview upgrade", () => {
         [132, "RunRestartContinuationIndex"],
         [133, "PendingSettleScripts"],
         [134, "CleanMessageSearchIndex"],
+        [135, "WorkflowRunResultPreviews"],
+        [136, "DropCommandReceiptSequenceIndex"],
+        [137, "StripStoredToolOutputImageBytes"],
       ]);
     }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
   );

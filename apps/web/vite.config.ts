@@ -161,7 +161,6 @@ const browserTestProject = {
       "parse5",
       "entities",
       "dompurify",
-      "heic-to/csp",
       "jsonc-parser",
       "jszip",
       "pdfjs-dist",
