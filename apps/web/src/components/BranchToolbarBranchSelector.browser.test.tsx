@@ -173,17 +173,17 @@ it("closes an open menu when the branch picker shortcut opens and keeps an open 
   await expect.element(item).toBeVisible();
 
   await userEvent.keyboard("{Control>}{Shift>}G{/Shift}{/Control}");
-  await expect.element(item).toBeVisible();
-  await expect.element(searchInput).not.toBeInTheDocument();
+  await expect.element(item).not.toBeInTheDocument();
+  await expect.element(page.getByText("Loading refs...")).toBeVisible();
+  await expect.element(searchInput).toHaveFocus();
+
+  await userEvent.keyboard("{Control>}{Shift>}G{/Shift}{/Control}");
+  await expect.element(searchInput).toHaveFocus();
 
   await act(() => {
     appAtomRegistry.set(refsAtom, loadedRefs);
   });
   await expect.element(page.getByRole("combobox", { name: /Branch:/ })).toBeEnabled();
-
-  await userEvent.keyboard("{Control>}{Shift>}G{/Shift}{/Control}");
-  await expect.element(item).not.toBeInTheDocument();
-  await expect.element(searchInput).toHaveFocus();
 
   await userEvent.type(searchInput, "feat");
   await userEvent.keyboard("{Control>}{Shift>}G{/Shift}{/Control}");
