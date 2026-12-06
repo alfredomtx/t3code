@@ -1360,62 +1360,57 @@ it("hides a resolved conversation behind avatars on its line until they are clic
 
 // regression: #37996
 it("keeps an unsent reply when the appearance switches between light and dark", async () => {
-  using fixture = setup();
+  await page.viewport(1200, 900);
+  using fixture = setup(null, { patch: reviewDraftDiff(3), changedFiles: 3 });
   __setClientSettingsForTests({ ...DEFAULT_CLIENT_SETTINGS, diffFilesCollapsed: false });
-  setAppearanceMode("dark");
+  expect(setAppearanceMode("dark")).toBe(true);
   using _preferences = {
     [Symbol.dispose]() {
       __setClientSettingsForTests(DEFAULT_CLIENT_SETTINGS);
       setAppearanceMode("system");
     },
   };
-  const container = document.createElement("div");
-  container.className = "flex h-[700px] w-[900px]";
   await using screen = await render(
-    fixture.wrap(
-      <PullRequestCodeTab
-        scrollerRef={() => {}}
-        environmentId={EnvironmentId.make("environment")}
-        reference={detail}
-        detail={{
-          ...detail,
-          capabilities: {
-            ...detail.capabilities,
-            review: { ...detail.capabilities.review, reply: true },
+    fixture.tab(0, {
+      detail: {
+        ...detail,
+        changedFiles: 3,
+        capabilities: {
+          ...detail.capabilities,
+          review: { ...detail.capabilities.review, reply: true },
+        },
+        viewerPermissions: { ...detail.viewerPermissions, comment: true },
+        reviewThreads: [
+          {
+            id: "theme-thread",
+            path: "early-0.ts",
+            line: 1,
+            side: "right",
+            isResolved: false,
+            isOutdated: false,
+            comments: [
+              {
+                id: "theme-comment",
+                author: { login: "reviewer", name: null, avatarUrl: null },
+                body: "Rename this.",
+                createdAt: "2026-09-01T00:00:00Z",
+                url: null,
+              },
+            ],
           },
-          viewerPermissions: { ...detail.viewerPermissions, comment: true },
-          reviewThreads: [
-            {
-              id: "thread",
-              path: "a.ts",
-              line: 3,
-              side: "right",
-              isResolved: false,
-              isOutdated: false,
-              comments: [
-                {
-                  id: "comment",
-                  author: { login: "reviewer", name: null, avatarUrl: null },
-                  body: "Rename this.",
-                  createdAt: "2026-09-01T00:00:00Z",
-                  url: null,
-                },
-              ],
-            },
-          ],
-        }}
-        selectedCommitOid={null}
-        onSelectedCommitChange={() => {}}
-        onRefresh={() => {}}
-      />,
-    ),
-    { container },
+        ],
+      },
+    }),
+    { container: sizedContainer() },
   );
+  await expect.element(screen.getByText("early-0.ts", { exact: true }).first()).toBeVisible();
   const reply = () => screen.getByRole("textbox", { name: "Reply to this conversation" });
-  await screen.getByRole("button", { name: "Reply", exact: true }).click();
+  const replyButton = screen.getByRole("button", { name: "Reply", exact: true });
+  await expect.element(replyButton).toBeVisible();
+  await replyButton.click();
   await reply().fill("Unsent");
 
-  setAppearanceMode("light");
+  await act(() => expect(setAppearanceMode("light")).toBe(true));
 
   await expect.element(reply()).toHaveValue("Unsent");
 });
@@ -1557,4 +1552,139 @@ it("follows whitespace setting changes until the tab toggle overrides it", async
     .element(screen.getByRole("button", { name: "Show whitespace changes" }))
     .toBeVisible();
   expect(changedLines()).toBe(0);
+});
+
+function reviewDraftDiff(files: number): PullRequestDiffResult {
+  return {
+    ...firstPage,
+    patch: Array.from({ length: files }, (_, index) => {
+      const patch = filePatch(`early-${index}.ts`);
+      return files === 4 && index === 0 ? patch.replace(" five()", " refreshedTail()") : patch;
+    }).join(""),
+  };
+}
+
+// An agent's push re-keys every file, which remounts the conversations drawn on their lines.
+it("keeps an unsent reply to a review conversation when a background refresh changes the diff", async () => {
+  using fixture = setup(null, { patch: reviewDraftDiff(3), changedFiles: 3 });
+  __setClientSettingsForTests({ ...DEFAULT_CLIENT_SETTINGS, diffFilesCollapsed: false });
+  using _preferences = {
+    [Symbol.dispose]() {
+      __setClientSettingsForTests(DEFAULT_CLIENT_SETTINGS);
+    },
+  };
+  const reviewable: PullRequestDetailView = {
+    ...detail,
+    reviewThreads: [
+      {
+        id: "thread-1",
+        path: "early-0.ts",
+        line: 1,
+        side: "right",
+        isResolved: false,
+        isOutdated: false,
+        comments: [
+          {
+            id: "comment-1",
+            author: { login: "reviewer", name: null, avatarUrl: null },
+            body: "Please rename this.",
+            createdAt: "2026-09-01T00:00:00Z",
+            url: null,
+          },
+        ],
+      },
+    ],
+    capabilities: {
+      ...detail.capabilities,
+      review: { ...detail.capabilities.review, reply: true },
+    },
+    viewerPermissions: { ...detail.viewerPermissions, comment: true },
+  };
+  const reviewTab = (backgroundRefreshToken: number) =>
+    fixture.tab(0, {
+      reference: reviewable,
+      detail: { ...reviewable, changedFiles: backgroundRefreshToken === 1 ? 4 : 3 },
+      backgroundRefreshToken,
+    });
+  const container = document.createElement("div");
+  container.className = "flex h-[700px] w-[900px]";
+  await using screen = await render(reviewTab(0), { container });
+  await screen.getByRole("button", { name: "Reply", exact: true }).click();
+  const input = () => screen.getByRole("textbox", { name: "Reply to this conversation" });
+  await input().fill("Unsent reply");
+
+  await act(() => fixture.registry.set(firstDiffData, reviewDraftDiff(4)));
+  await screen.rerender(reviewTab(1));
+
+  await expect.element(screen.getByText("4 files", { exact: true })).toBeVisible();
+  await expect.element(screen.getByText("refreshedTail()", { exact: true }).first()).toBeVisible();
+  await expect.element(input()).toHaveValue("Unsent reply");
+
+  // A reply the user cancelled stays closed through the next refresh.
+  await screen.getByRole("button", { name: "Cancel", exact: true }).click();
+  await act(() => fixture.registry.set(firstDiffData, reviewDraftDiff(3)));
+  await screen.rerender(reviewTab(2));
+  await expect.element(screen.getByText("3 files", { exact: true })).toBeVisible();
+  await expect
+    .element(screen.getByText("refreshedTail()", { exact: true }))
+    .not.toBeInTheDocument();
+  await expect.element(screen.getByRole("button", { name: "Reply", exact: true })).toBeVisible();
+  await expect.element(input()).not.toBeInTheDocument();
+});
+
+it("keeps an unsaved edit to a review comment when a background refresh changes the diff", async () => {
+  using fixture = setup(null, { patch: reviewDraftDiff(3), changedFiles: 3 });
+  __setClientSettingsForTests({ ...DEFAULT_CLIENT_SETTINGS, diffFilesCollapsed: false });
+  using _preferences = {
+    [Symbol.dispose]() {
+      __setClientSettingsForTests(DEFAULT_CLIENT_SETTINGS);
+    },
+  };
+  const reviewable: PullRequestDetailView = {
+    ...detail,
+    reviewThreads: [
+      {
+        id: "thread-1",
+        path: "early-0.ts",
+        line: 1,
+        side: "right",
+        isResolved: false,
+        isOutdated: false,
+        comments: [
+          {
+            id: "comment-1",
+            author: { login: "reviewer", name: null, avatarUrl: null },
+            body: "Please rename this.",
+            createdAt: "2026-09-01T00:00:00Z",
+            url: null,
+            canEdit: true,
+          },
+        ],
+      },
+    ],
+    capabilities: {
+      ...detail.capabilities,
+      edit: { changeRequest: false, comment: true },
+    },
+    viewerPermissions: { ...detail.viewerPermissions, comment: true },
+  };
+  const reviewTab = (backgroundRefreshToken: number) =>
+    fixture.tab(0, {
+      reference: reviewable,
+      detail: { ...reviewable, changedFiles: backgroundRefreshToken === 1 ? 4 : 3 },
+      backgroundRefreshToken,
+    });
+  const container = document.createElement("div");
+  container.className = "flex h-[700px] w-[900px]";
+  await using screen = await render(reviewTab(0), { container });
+  await screen.getByRole("button", { name: "Edit comment", exact: true }).click();
+  const input = () => screen.getByRole("textbox", { name: "Edit comment" });
+  await input().fill("Please rename this to total.");
+
+  await act(() => fixture.registry.set(firstDiffData, reviewDraftDiff(4)));
+  await screen.rerender(reviewTab(1));
+
+  await expect.element(screen.getByText("4 files", { exact: true })).toBeVisible();
+  await expect.element(screen.getByText("refreshedTail()", { exact: true }).first()).toBeVisible();
+  await expect.element(input()).toHaveValue("Please rename this to total.");
 });

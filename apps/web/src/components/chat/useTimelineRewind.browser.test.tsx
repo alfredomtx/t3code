@@ -49,7 +49,6 @@ function ForkButton({ onFinished }: { onFinished: () => void }) {
       timelineEntries: [],
       checkpoints: [],
       threadStartCheckpointAvailable: false,
-      availableRevertTurnCounts: new Set(),
       unsettledRunId: null,
     },
     phase: "ready",

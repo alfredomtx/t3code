@@ -112,7 +112,9 @@ export const make = Effect.gen(function* () {
           Effect.provideService(HttpClient.TracerDisabledWhen, () => true),
         );
       const location = response.headers.location;
-      if (response.status < 300 || response.status >= 400) return { response, release };
+      if (response.status === 304 || response.status < 300 || response.status >= 400) {
+        return { response, release };
+      }
       yield* release;
       if (!location || hop >= MAX_REDIRECTS) return null;
       const next = URL.parse(location, target);
@@ -216,8 +218,9 @@ export const make = Effect.gen(function* () {
         );
         if (
           lfs !== null &&
-          (lfs.response.status === 200 || lfs.response.status === 206) &&
-          MEDIA_CONTENT_TYPE_PATTERN.test(contentTypeOf(lfs.response))
+          (lfs.response.status === 304 ||
+            ((lfs.response.status === 200 || lfs.response.status === 206) &&
+              MEDIA_CONTENT_TYPE_PATTERN.test(contentTypeOf(lfs.response))))
         ) {
           yield* fetched.release;
           return lfs.response;
