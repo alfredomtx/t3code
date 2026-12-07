@@ -117,10 +117,10 @@ const gitHubMedia = sourceControlDefinitions.mediaUrl(
 
 /** Only GitHub's driver, as with TanStack Source's feature flag off (the default). */
 const gitHubMediaDriver = (respond: (url: string) => Response, upstreamMillis = () => 0) =>
-  Layer.succeed(BuiltInDrivers.SourceControlDrivers, [
-    {
-      driver: { kind: gitHubMedia.kind, definition: gitHubMedia },
-      instance: fakeSourceControlDriverInstance(gitHubMedia.kind, {
+  Layer.succeed(
+    BuiltInDrivers.SourceControlDrivers,
+    BuiltInDrivers.fromInstances([
+      fakeSourceControlDriverInstance(gitHubMedia.kind, {
         pullRequests: null,
         fetchMedia: (request) =>
           TestClock.adjust(upstreamMillis()).pipe(
@@ -134,8 +134,8 @@ const gitHubMediaDriver = (respond: (url: string) => Response, upstreamMillis = 
             ),
           ),
       }),
-    },
-  ]);
+    ]),
+  );
 
 const layerTest = Layer.mergeAll(
   NodeHttpPlatform.layer,
@@ -1552,10 +1552,10 @@ describe("AssetAccess", () => {
       }> = [];
       const url = "https://github.com/owner/repo/blob/main/docs/shot.png";
       const media = sourceControlDefinitions.mediaUrl(url)!;
-      const layerDrivers = Layer.succeed(BuiltInDrivers.SourceControlDrivers, [
-        {
-          driver: { kind: media.definition.kind, definition: media.definition },
-          instance: fakeSourceControlDriverInstance(media.definition.kind, {
+      const layerDrivers = Layer.succeed(
+        BuiltInDrivers.SourceControlDrivers,
+        BuiltInDrivers.fromInstances([
+          fakeSourceControlDriverInstance(media.definition.kind, {
             pullRequests: null,
             fetchMedia: (request) =>
               Effect.sync(() => {
@@ -1572,8 +1572,8 @@ describe("AssetAccess", () => {
                 );
               }),
           }),
-        },
-      ]);
+        ]),
+      );
       // Clients that predate `repository` get the checkout's.
       const layerIdentities = Layer.mock(RepositoryIdentityResolver.RepositoryIdentityResolver)({
         resolve: () =>
@@ -1667,10 +1667,7 @@ describe("AssetAccess", () => {
       const layerRealDrivers = Layer.effect(
         BuiltInDrivers.SourceControlDrivers,
         Effect.all([GitHubDriver.driver.make, TanStackSourceDriver.driver.make]).pipe(
-          Effect.map(([github, tanstack]) => [
-            { driver: GitHubDriver.driver, instance: github },
-            { driver: TanStackSourceDriver.driver, instance: tanstack },
-          ]),
+          Effect.map(BuiltInDrivers.fromInstances),
         ),
       ).pipe(
         Layer.provide(

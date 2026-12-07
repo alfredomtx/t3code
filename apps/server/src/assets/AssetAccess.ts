@@ -977,10 +977,7 @@ export const issueAssetUrl = Effect.fn("AssetAccess.issueAssetUrl")(function* (i
         media === null ||
         (input.resource.repositoryUrl !== undefined &&
           githubMarkdownRepository(input.resource.repositoryUrl) === null) ||
-        !drivers.some(
-          ({ driver, instance }) =>
-            driver.kind === media.definition.kind && instance.fetchMedia !== undefined,
-        )
+        (yield* drivers.get(media.definition.kind))?.fetchMedia === undefined
       ) {
         return yield* new AssetSourceControlMediaUrlValidationError({});
       }

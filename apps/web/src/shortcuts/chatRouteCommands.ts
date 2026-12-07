@@ -154,6 +154,7 @@ export function installChatRouteCommands(router: AnyRouter): () => void {
   const previewCommand =
     (action: PreviewAction): CommandHandler =>
     (event) => {
+      if (!isBrowserSurfaceFocused()) return false;
       claim(event);
       runPreviewAction(action);
     };
@@ -161,13 +162,6 @@ export function installChatRouteCommands(router: AnyRouter): () => void {
     router.state.matches.some((match) => match.routeId === CHAT_ROUTE_ID) &&
     !router.state.matches.some((match) => isAppModalPage(match.pathname)) &&
     !isCommandPaletteOpen();
-  // Unclaimed, zoom keys reach the desktop menu accelerators or the browser's own zoom.
-  const zoomCommand =
-    (action: PreviewAction): CommandHandler =>
-    (event) => {
-      if (!isBrowserSurfaceFocused()) return false;
-      previewCommand(action)(event);
-    };
 
   const releaseKeys = registerCommands(
     {
@@ -196,12 +190,15 @@ export function installChatRouteCommands(router: AnyRouter): () => void {
         }
         startNewLocal(event);
       },
-      "preview.toggle": previewCommand("toggle-panel"),
+      "preview.toggle": (event) => {
+        claim(event);
+        runPreviewAction("toggle-panel");
+      },
       "preview.refresh": previewCommand("refresh"),
       "preview.focusUrl": previewCommand("focus-url"),
-      "preview.zoomIn": zoomCommand("zoom-in"),
-      "preview.zoomOut": zoomCommand("zoom-out"),
-      "preview.resetZoom": zoomCommand("reset-zoom"),
+      "preview.zoomIn": previewCommand("zoom-in"),
+      "preview.zoomOut": previewCommand("zoom-out"),
+      "preview.resetZoom": previewCommand("reset-zoom"),
       "preview.find": (event) => {
         if (!isPanelFindAvailable()) return false;
         const environmentId = readRouteEnvironmentId();

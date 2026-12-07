@@ -39,7 +39,7 @@ vi.mock("../components/chat/threadJiraTicketState", () => ({
   openJiraTicketDialog: vi.fn(),
   supportsThreadJiraTickets: () => true,
 }));
-vi.mock("../components/CustomSnoozeDialog", () => ({ requestCustomSnooze: vi.fn() }));
+vi.mock("../components/customSnoozeDialogStore", () => ({ requestCustomSnooze: vi.fn() }));
 vi.mock("react", () => ({
   useCallback: (callback: unknown) => callback,
   useMemo: (factory: () => unknown) => factory(),

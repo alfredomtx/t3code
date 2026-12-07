@@ -43,12 +43,13 @@ function pressEscape(): KeyboardEvent {
   return event;
 }
 
-function pressMod(key: string): KeyboardEvent {
+function pressMod(key: string, shiftKey = false): KeyboardEvent {
   const mac = isMacPlatform(navigator.platform);
   const event = new KeyboardEvent("keydown", {
     key,
     metaKey: mac,
     ctrlKey: !mac,
+    shiftKey,
     cancelable: true,
     bubbles: true,
   });
@@ -79,7 +80,7 @@ describe("chat route commands", () => {
     expect(pressEscape().defaultPrevented).toBe(true);
   });
 
-  it("leaves zoom keys to the app unless the focused right panel shows a browser", () => {
+  it("leaves browser shortcuts to the app unless the focused right panel shows a browser", () => {
     const { router } = routerAt(CHAT);
     using stack = new DisposableStack();
     stack.defer(installChatRouteCommands(router));
@@ -91,12 +92,14 @@ describe("chat route commands", () => {
     stack.defer(() => panel.remove());
     pullRequestTab.focus();
 
-    for (const key of ["=", "+", "-", "0"]) expect(pressMod(key).defaultPrevented).toBe(false);
+    for (const key of ["r", "l", "=", "+", "-", "0"])
+      expect(pressMod(key).defaultPrevented).toBe(false);
 
     const browser = document.createElement("div");
     browser.setAttribute("data-preview-view", "");
     panel.append(browser);
-    for (const key of ["=", "+", "-", "0"]) expect(pressMod(key).defaultPrevented).toBe(true);
+    for (const key of ["r", "l", "=", "+", "-", "0"])
+      expect(pressMod(key).defaultPrevented).toBe(true);
   });
 
   it("leaves Find unclaimed on Diff but routes it to Files and Browser on a thread", () => {
@@ -168,6 +171,15 @@ it.each(["server", "draft"] as const)(
     stack.defer(installChatRouteCommands(router));
     const received = vi.fn();
     stack.defer(subscribePreviewAction(received));
+    const composer = document.createElement("textarea");
+    document.body.append(composer);
+    stack.defer(() => composer.remove());
+    composer.focus();
+
+    expect(pressMod("J", true).defaultPrevented).toBe(true);
+    expect(received).toHaveBeenCalledExactlyOnceWith("toggle-panel");
+    received.mockClear();
+
     dispatchMenuAction("preview.refresh");
     expect(received).toHaveBeenCalledExactlyOnceWith("refresh");
     navigate([...matches, { routeId: "/_chat/settings", pathname: "/settings" }]);
