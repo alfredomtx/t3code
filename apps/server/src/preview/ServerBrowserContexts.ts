@@ -149,11 +149,22 @@ export class ServerBrowserContexts {
   private async launchOptions() {
     const executable = await this.options.executable();
     const env = this.options.env ?? process.env;
+    let browserEnv = env;
+    if (this.options.chrome.platform === "darwin") {
+      // CoreFoundation can probe the real user's Autosave directory even in headless Chrome.
+      // macOS attributes that protected-folder access to the T3 server that started it.
+      const browserHome = NodePath.join(NodePath.dirname(this.options.profilesDir), "macos-home");
+      await NodeFSP.mkdir(NodePath.join(browserHome, "Library", "Autosave Information"), {
+        recursive: true,
+        mode: 0o700,
+      });
+      browserEnv = { ...env, CFFIXED_USER_HOME: browserHome };
+    }
     // A page's override never reaches its workers, so the browser itself must name Chrome.
     const userAgent = chromeUserAgent(this.options.chrome);
     return {
       executable,
-      env,
+      env: browserEnv,
       args: [
         "--disable-gpu",
         "--force-device-scale-factor=2",
