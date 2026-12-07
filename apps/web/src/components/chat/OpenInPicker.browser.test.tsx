@@ -292,7 +292,8 @@ describe("saved local service editor action", () => {
       expect(fixture.primaryButton().disabled).toBe(!allowed);
       using _timers = fakeTimers();
       await fixture.click(fixture.primaryButton());
-      await act(async () => vi.runAllTimers());
+      // Flush the editor announcement without advancing the discovery retry loop.
+      await act(async () => vi.advanceTimersByTime(250));
       if (allowed) {
         expect(state.useCommand).toHaveBeenCalledWith(shellEnvironment.openInEditor);
         expect(state.run).toHaveBeenCalledExactlyOnceWith({
