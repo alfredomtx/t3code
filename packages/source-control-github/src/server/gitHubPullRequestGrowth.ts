@@ -74,7 +74,10 @@ export const readGitHubPullRequestGrowth = Effect.fn("readGitHubPullRequestGrowt
     return { points: [] };
   }
 
-  const compare = (base: string, oid: string) =>
+  // Pin the target branch revision, not the tip's merge base. A PR that merges
+  // its target branch can have a different merge base at each earlier commit.
+  const base = pull.value.base.sha;
+  const compare = (oid: string) =>
     get(`compare/${base}...${oid}?per_page=1`).pipe(
       Effect.map((response) => {
         if (response.truncated) return null;
@@ -83,37 +86,24 @@ export const readGitHubPullRequestGrowth = Effect.fn("readGitHubPullRequestGrowt
         const { merge_base_commit: mergeBase, files } = comparison.value;
         if (!isCommitSha(mergeBase.sha) || files.length >= COMPARE_FILE_LIMIT) return null;
         return {
-          mergeBase: mergeBase.sha,
-          point: {
-            oid,
-            changedFiles: files.length,
-            additions: files.reduce((total, file) => total + file.additions, 0),
-            deletions: files.reduce((total, file) => total + file.deletions, 0),
-          },
+          oid,
+          changedFiles: files.length,
+          additions: files.reduce((total, file) => total + file.additions, 0),
+          deletions: files.reduce((total, file) => total + file.deletions, 0),
         };
       }),
     );
 
-  const tip = yield* compare(pull.value.base.sha, head);
+  const tip = yield* compare(head);
   if (
     tip === null ||
-    tip.point.changedFiles !== pull.value.changed_files ||
-    tip.point.additions !== pull.value.additions ||
-    tip.point.deletions !== pull.value.deletions
+    tip.changedFiles !== pull.value.changed_files ||
+    tip.additions !== pull.value.additions ||
+    tip.deletions !== pull.value.deletions
   ) {
     return { points: [] };
   }
 
-  const earlier = yield* Effect.forEach(
-    commitOids.slice(0, -1),
-    (oid) => compare(tip.mergeBase, oid),
-    { concurrency: 3 },
-  );
-  const points = [];
-  for (const entry of earlier) {
-    // GitHub uses a three-dot comparison and silently picks another base if needed.
-    if (entry === null || entry.mergeBase !== tip.mergeBase) return { points: [] };
-    points.push(entry.point);
-  }
-  return { points: [...points, tip.point] };
+  const earlier = yield* Effect.forEach(commitOids.slice(0, -1), compare, { concurrency: 3 });
+  return { points: earlier.every((point) => point !== null) ? [...earlier, tip] : [] };
 });

@@ -8,6 +8,7 @@ const mergeBase = "b".repeat(40);
 const first = "c".repeat(40);
 const middle = "d".repeat(40);
 const head = "e".repeat(40);
+const olderBase = "f".repeat(40);
 
 const stats = (additions: number, deletions: number) => ({ additions, deletions });
 const compare = (base: string, files: ReadonlyArray<ReturnType<typeof stats>>) => ({
@@ -43,16 +44,16 @@ function rest({ path }: GitHubRestInput, earlierBase = mergeBase) {
       return response(pull);
     case `repos/owner/repo/compare/${baseTip}...${head}?per_page=1`:
       return response(compare(mergeBase, [stats(15, 5)]));
-    case `repos/owner/repo/compare/${mergeBase}...${first}?per_page=1`:
+    case `repos/owner/repo/compare/${baseTip}...${first}?per_page=1`:
       return response(compare(earlierBase, [stats(100, 80)]));
-    case `repos/owner/repo/compare/${mergeBase}...${middle}?per_page=1`:
+    case `repos/owner/repo/compare/${baseTip}...${middle}?per_page=1`:
       return response(compare(mergeBase, [stats(100, 80), stats(5, 2)]));
     default:
       throw new Error(`Unexpected GitHub read: ${path}`);
   }
 }
 
-it.effect("compares against one merge base and keeps shrinking diffs in commit order", () =>
+it.effect("keeps shrinking diffs in commit order", () =>
   Effect.gen(function* () {
     const result = yield* readGitHubPullRequestGrowth(rest, input);
     expect(result.points).toEqual([
@@ -63,11 +64,20 @@ it.effect("compares against one merge base and keeps shrinking diffs in commit o
   }),
 );
 
-it.effect("does not mix comparisons made against different merge bases", () =>
-  Effect.gen(function* () {
-    const result = yield* readGitHubPullRequestGrowth((request) => rest(request, baseTip), input);
-    expect(result.points).toEqual([]);
-  }),
+it.effect(
+  "keeps earlier PR snapshots when a later commit incorporates newer base-branch changes",
+  () =>
+    Effect.gen(function* () {
+      const result = yield* readGitHubPullRequestGrowth(
+        (request) => rest(request, olderBase),
+        input,
+      );
+      expect(result.points).toEqual([
+        { oid: first, changedFiles: 1, ...stats(100, 80) },
+        { oid: middle, changedFiles: 2, ...stats(105, 82) },
+        { oid: head, changedFiles: 1, ...stats(15, 5) },
+      ]);
+    }),
 );
 
 it.effect("does not report a series when the current comparison does not match the PR", () =>
