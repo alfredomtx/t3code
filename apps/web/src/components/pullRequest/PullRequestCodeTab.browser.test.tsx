@@ -726,11 +726,12 @@ it("restores saved Viewed folds, follows cleared marks, and allows explicit expa
   await screen.getByRole("button", { name: "Expand all files", exact: true }).click();
   await expect.element(screen.getByText("three()", { exact: true })).toBeVisible();
 
+  // Explicitly expanded folds persist across a thread switch.
   await screen.rerender(<div />);
   await screen.rerender(fixture.tab(1));
   await expect
-    .element(screen.getByRole("button", { name: "Expand diff", exact: true }))
-    .toHaveAttribute("aria-expanded", "false");
+    .element(screen.getByRole("button", { name: "Collapse diff", exact: true }))
+    .toHaveAttribute("aria-expanded", "true");
 });
 
 // regression: #13279 a Viewed answer that lands after a link reveals a file must not fold it
@@ -1687,4 +1688,22 @@ it("keeps an unsaved edit to a review comment when a background refresh changes 
   await expect.element(screen.getByText("4 files", { exact: true })).toBeVisible();
   await expect.element(screen.getByText("refreshedTail()", { exact: true }).first()).toBeVisible();
   await expect.element(input()).toHaveValue("Please rename this to total.");
+});
+
+it("keeps an expanded file expanded when remounted, as after a thread switch", async () => {
+  using fixture = setup();
+  __setClientSettingsForTests({ ...getClientSettings(), diffFilesCollapsed: true });
+  {
+    await using screen = await render(fixture.tab(0), { container: sizedContainer() });
+    const expand = screen.getByRole("button", { name: "Expand diff", exact: true });
+    await expect.element(expand).toHaveAttribute("aria-expanded", "false");
+    await expand.click();
+    await expect.element(screen.getByText("three()", { exact: true })).toBeVisible();
+  }
+
+  await using screen = await render(fixture.tab(0), { container: sizedContainer() });
+  await expect.element(screen.getByText("1 file", { exact: true })).toBeVisible();
+  await expect
+    .element(screen.getByRole("button", { name: "Collapse diff", exact: true }))
+    .toHaveAttribute("aria-expanded", "true");
 });

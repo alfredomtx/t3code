@@ -43,3 +43,24 @@ it("gives an explicit file reveal precedence over a saved scroll position", () =
   restored.restore(viewer);
   expect(scrolls).toEqual([]);
 });
+
+it("saves a new position when the completed inventory excludes the previous anchor", () => {
+  const items = new Map([["test-file", 0]]);
+  const scrolls: CodeViewScrollTarget[] = [];
+  const viewer = {
+    getRenderedItems: () => [...items.keys()].map((id) => ({ id, item: { collapsed: false } })),
+    getTopForItem: (id: string) => items.get(id),
+    scrollTo: (target: CodeViewScrollTarget) => scrolls.push(target),
+  };
+  const key = "thread-a:pr-one:filtered-anchor";
+  createPullRequestCodeScroll(key).save(100, viewer);
+  items.delete("test-file");
+  items.set("source-file", 0);
+
+  const restored = createPullRequestCodeScroll(key);
+  restored.restore(viewer, true);
+  restored.save(180, viewer);
+  createPullRequestCodeScroll(key).restore(viewer, true);
+
+  expect(scrolls).toEqual([{ type: "item", id: "source-file", align: "start", offset: -180 }]);
+});

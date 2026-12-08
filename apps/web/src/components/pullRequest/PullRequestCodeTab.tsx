@@ -5,6 +5,7 @@ import {
   withFileDiffFold,
   withPullRequestDiffFold,
   type FileDiffFoldChoices,
+  type PullRequestDiffFolds,
 } from "@t3tools/client-runtime/pull-request-diff-fold";
 import { TYPE_TO_FOCUS_FLOATING_LAYER_SELECTOR } from "../chat/composerFocusRedirect";
 import { matchesKeybindingShortcut } from "@t3tools/shared/keybindings";
@@ -24,7 +25,7 @@ import type {
   FileDiffMetadata,
   SelectedLineRange,
 } from "@pierre/diffs";
-import type { CodeViewHandle, CodeViewAnnotationArgs, CodeViewDiffItem } from "@pierre/diffs/react";
+import type { CodeViewAnnotationArgs, CodeViewDiffItem, CodeViewHandle } from "@pierre/diffs/react";
 import type {
   EnvironmentId,
   PullRequestDetailView,
@@ -73,9 +74,9 @@ import { mFallback, msg, T, useGT, useMessages, Var, plural, part, select } from
 
 import { m } from "~/i18n/messages";
 
-import { useStableCallback } from "~/hooks/useStableCallback";
 import { observeIntersection } from "~/lib/observeIntersection";
 import { useLocalStorage } from "~/hooks/useLocalStorage";
+import { useStableCallback } from "~/hooks/useStableCallback";
 import { useClientSettings, updateClientSettings } from "~/hooks/useSettings";
 import { useRenderedAppearance } from "~/hooks/useTheme";
 import { areAllDiffFilesCollapsed } from "~/lib/diffCollapse";
@@ -465,6 +466,9 @@ function newestCommitsFirst({ commits, provider }: PullRequestDetailView) {
   );
 }
 
+// Session-only: switching threads unmounts the panel, and the Code tab comes back as it was left.
+const foldsByScopeKey = new Map<string, PullRequestDiffFolds>();
+
 function PullRequestCodeTab({
   scrollerRef,
   scrollScopeKey = "",
@@ -526,17 +530,6 @@ function PullRequestCodeTab({
     wordWrap: settings.wordWrap,
   }));
   const [hideTestFiles, setHideTestFiles] = useHideTestFiles();
-  const [folds, setFolds] = useState(EMPTY_PULL_REQUEST_DIFF_FOLDS);
-  const foldGroup = (path: string) => {
-    const group = isTestChangedFile(path) ? folds.test : folds.source;
-    return group.override === null && settings.diffFilesCollapsed
-      ? { ...group, override: "folded" as const }
-      : group;
-  };
-  const setFoldChoices = (
-    path: string,
-    update: (choices: FileDiffFoldChoices) => FileDiffFoldChoices,
-  ) => setFolds((current) => withPullRequestDiffFold(current, isTestChangedFile(path), update));
   const [lastViewedFileKey, setLastViewedFileKey] = useState<string | null>(null);
   const [visibleCommitCount, setVisibleCommitCount] = useState(COMMIT_PAGE_SIZE);
   const [pendingViewedGroup, setPendingViewedGroup] = useState<ReviewFileGroup | null>(null);
@@ -596,16 +589,35 @@ function PullRequestCodeTab({
   const codeViewer = useRef<CodeViewHandle<ReviewAnnotationGroup, undefined> | null>(null);
   // The panel keeps this mounted across pull requests, so an open composer would otherwise
   // survive the switch and attach its comment to whichever one is on screen when it is sent.
-  const [stateScopeKey, setStateScopeKey] = useState(scopeKey);
+  const [stateScopeKey, setStateScopeKey] = useState(scrollKey);
   const [actionGeneration, setActionGeneration] = useState(0);
-  if (stateScopeKey !== scopeKey) {
-    setStateScopeKey(scopeKey);
+  const [folds, setFoldsState] = useState(
+    () => foldsByScopeKey.get(scrollKey) ?? EMPTY_PULL_REQUEST_DIFF_FOLDS,
+  );
+  const setFolds = (update: (current: PullRequestDiffFolds) => PullRequestDiffFolds) =>
+    setFoldsState((current) => {
+      const next = update(current);
+      foldsByScopeKey.set(scrollKey, next);
+      return next;
+    });
+  const foldGroup = (path: string) => {
+    const group = isTestChangedFile(path) ? folds.test : folds.source;
+    return group.override === null && settings.diffFilesCollapsed
+      ? { ...group, override: "folded" as const }
+      : group;
+  };
+  const setFoldChoices = (
+    path: string,
+    update: (choices: FileDiffFoldChoices) => FileDiffFoldChoices,
+  ) => setFolds((current) => withPullRequestDiffFold(current, isTestChangedFile(path), update));
+  if (stateScopeKey !== scrollKey) {
+    setStateScopeKey(scrollKey);
     setActionGeneration((generation) => generation + 1);
     setLastViewedFileKey(null);
     setPendingViewedGroup(null);
     if (draft !== null && draft.reviewScope !== draftScopeKey) setDraft(null);
     setSelectedLines(null);
-    setFolds(EMPTY_PULL_REQUEST_DIFF_FOLDS);
+    setFoldsState(foldsByScopeKey.get(scrollKey) ?? EMPTY_PULL_REQUEST_DIFF_FOLDS);
     setVisibleCommitCount(COMMIT_PAGE_SIZE);
     setOrphansOpen(false);
     setSliceState({ key: scopeKey, cursor: null, slices: NO_SLICES });
@@ -1175,14 +1187,29 @@ function PullRequestCodeTab({
         loadedSlices.every((slice) => slice.inventoryFresh) &&
         ((nextCursor === null && !inventoryReady) ||
           (nextCursor !== null && loadedSlices.some((slice) => slice.cursor === nextCursor)))));
+  const inventorySettled = inventoryReady || inventoryUnavailable;
+  const restoreCodeScroll = useStableCallback(() => {
+    const viewer = codeViewer.current?.getInstance();
+    if (viewer && revealRequest == null) scrollState.value.restore(viewer, inventorySettled);
+    codeViewReveal.flush();
+  });
+
   const synchronizeReview = useEffectEvent(
-    (request: { scopeKey: string; cursor: string | null; next: boolean; refresh: boolean }) => {
+    (request: {
+      scopeKey: string;
+      cursor: string | null;
+      next: boolean;
+      refresh: boolean;
+      inventorySettled: boolean;
+    }) => {
       if (request.scopeKey !== scopeKey || request.cursor !== cursor) return;
+      if (request.inventorySettled && scrollState.value.hasPendingRestore()) restoreCodeScroll();
       if (request.refresh && !pageRead.requested) {
         setPageRead({ ...pageRead, requested: true });
         diffQuery.refresh();
       }
-      if (request.next) loadNextSlice();
+      if (request.next && (commit === null || scrollState.value.hasPendingRestore()))
+        loadNextSlice();
     },
   );
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Complete external diff reads before category review writes.
@@ -1194,13 +1221,14 @@ function PullRequestCodeTab({
           scopeKey,
           cursor,
           refresh: !pageRead.requested,
-          next: commit === null && canLoadNextSlice,
+          next: canLoadNextSlice,
+          inventorySettled,
         });
     });
     return () => {
       active = false;
     };
-  }, [commit, scopeKey, cursor, pageRead.requested, canLoadNextSlice]);
+  }, [scopeKey, cursor, pageRead.requested, canLoadNextSlice, inventorySettled]);
   const isCurrentScope = useStableCallback(
     (key: string, generation: number) => key === scopeKey && generation === actionGeneration,
   );
@@ -1373,6 +1401,7 @@ function PullRequestCodeTab({
   };
 
   const toggleAllFiles = () => {
+    scrollState.value.cancel();
     const shownTestKeys = annotatedFiles.flatMap((file) =>
       isTestChangedFile(file.path) ? [file.foldKey] : [],
     );
@@ -1510,12 +1539,6 @@ function PullRequestCodeTab({
       />
     );
   };
-
-  const restoreCodeScroll = useStableCallback(() => {
-    const viewer = codeViewer.current?.getInstance();
-    if (viewer && inventoryReady && revealRequest == null) scrollState.value.restore(viewer);
-    codeViewReveal.flush();
-  });
 
   const diffViewOptions = {
     diffStyle: diffLayout === "split" ? ("split" as const) : ("unified" as const),
@@ -2495,6 +2518,7 @@ function PullRequestCodeTab({
                 },
               )} #${{ number: detail.number }} files`}
               entries={fileTreeEntries}
+              expansionKey={scopeKey}
               onSelectFile={revealFile}
               footer={
                 nextCursor === null ? null : (

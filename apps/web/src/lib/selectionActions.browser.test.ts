@@ -1,19 +1,18 @@
 import { fakeTimers } from "../../test/render";
-import { SELECTION_MULTI_CLICK_INTERVAL_MS } from "./selectionActions";
 import { describe, expect, it, vi } from "vite-plus/test";
-import { observeSelectionActions } from "./selectionActions";
+import { observeSelectionActions, SELECTION_MULTI_CLICK_INTERVAL_MS } from "./selectionActions";
 
 describe("observeSelectionActions", () => {
   it.each([
     {
       immediateMultiClick: false,
       nextFrame: [],
-      afterInterval: [[{ x: 40, y: 12 }, "pointer-release"]],
+      afterInterval: [["pointer-release"]],
     },
     {
       immediateMultiClick: true,
-      nextFrame: [[null, "pointer-release"]],
-      afterInterval: [[null, "pointer-release"]],
+      nextFrame: [["pointer-release"]],
+      afterInterval: [["pointer-release"]],
     },
   ])(
     "double-click with immediateMultiClick=$immediateMultiClick",

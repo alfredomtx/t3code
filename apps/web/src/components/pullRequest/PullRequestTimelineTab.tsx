@@ -8,7 +8,7 @@ import {
   pullRequestAnchorMatchesUrl,
   resolvePullRequestReviewAnchor,
 } from "@t3tools/shared/pullRequestAnchor";
-import { holdLinkedNodeInView } from "./holdLinkedNodeInView";
+import { holdLinkedNodeInView, holdScrollTop } from "./holdLinkedNodeInView";
 import { sourceControlClients } from "@t3tools/client-runtime/source-control-clients";
 import { useAtomCommand } from "~/state/use-atom-command";
 import type {
@@ -31,7 +31,14 @@ import {
 import { msg, T, useGT, useMessages, Var, plural, part, select } from "gt-react";
 
 import { m } from "~/i18n/messages";
-import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
+import {
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 
 import { useOpenLink } from "~/browser/useOpenLink";
 import { cn } from "~/lib/utils";
@@ -406,7 +413,13 @@ function uniqueConversationActors(events: ReadonlyArray<PullRequestTimelineEvent
   return [...actors.values()];
 }
 
+interface Disclosure {
+  readonly saved: boolean | undefined;
+  readonly onChange: (open: boolean) => void;
+}
+
 function ConversationGroup({
+  disclosure,
   revealAnchor,
   events,
   editable,
@@ -414,6 +427,7 @@ function ConversationGroup({
   onOpen,
   reactions,
 }: {
+  disclosure: Disclosure;
   revealAnchor?: string | null;
   events: ReadonlyArray<PullRequestTimelineEvent>;
   editable: ReadonlyMap<string, PullRequestComment>;
@@ -421,11 +435,16 @@ function ConversationGroup({
   onOpen: OpenOnHost;
   reactions: ReactionSurface;
 }) {
-  const [open, setOpen] = useState(
+  const [open, setOpenState] = useState(
     () =>
-      revealAnchor != null &&
-      events.some((event) => pullRequestAnchorMatchesUrl(revealAnchor, event.url)),
+      disclosure.saved ??
+      (revealAnchor != null &&
+        events.some((event) => pullRequestAnchorMatchesUrl(revealAnchor, event.url))),
   );
+  const setOpen = (next: boolean) => {
+    setOpenState(next);
+    disclosure.onChange(next);
+  };
   const [revealedRequestId, setRevealedRequestId] = useState<string | null>(null);
   const request = reactions.commentRequest;
   if (
@@ -434,7 +453,7 @@ function ConversationGroup({
     events.some((event) => isPullRequestCommentTarget(event.url, request))
   ) {
     setRevealedRequestId(request.id);
-    setOpen(true);
+    setOpenState(true);
   }
   const gt = useGT();
   const actors = uniqueConversationActors(events);
@@ -510,6 +529,7 @@ function ConversationGroup({
 }
 
 function ReviewThreadEvent({
+  disclosure,
   revealAnchor,
   event,
   thread,
@@ -519,6 +539,7 @@ function ReviewThreadEvent({
   reactions,
   detail,
 }: {
+  disclosure: Disclosure;
   revealAnchor?: string | null;
   event: PullRequestTimelineEvent;
   thread: PullRequestTimelineThread;
@@ -532,11 +553,12 @@ function ReviewThreadEvent({
   const dismissed = pullRequestReviewOutcome(event.reviewState) === "dismissed";
   const [expanded, setExpanded] = useState(
     () =>
-      (revealAnchor != null &&
+      disclosure.saved ??
+      ((revealAnchor != null &&
         [event, ...thread.replies].some((item) =>
           pullRequestAnchorMatchesUrl(revealAnchor, item.url),
         )) ||
-      (!thread.isResolved && !dismissed),
+        (!thread.isResolved && !dismissed)),
   );
   const [revealedRequestId, setRevealedRequestId] = useState<string | null>(null);
   const request = reactions.commentRequest;
@@ -562,7 +584,10 @@ function ReviewThreadEvent({
         type="button"
         className="flex w-full min-w-0 items-center gap-2 px-2 py-2 text-left text-2xs text-muted-foreground hover:text-foreground"
         aria-expanded={expanded}
-        onClick={() => setExpanded((current) => !current)}
+        onClick={() => {
+          setExpanded(!expanded);
+          disclosure.onChange(!expanded);
+        }}
       >
         {thread.path === null ? (
           <span className="min-w-0 truncate">
@@ -894,6 +919,11 @@ function ReviewVerdictEvent({
   );
 }
 
+// Session-only: switching threads unmounts the panel, and the Timeline comes back where it was left.
+const timelineScrollTopByScopeKey = new Map<string, number>();
+// Opened and closed conversations, by row key: their height decides where a scroll position lands.
+const timelineDisclosureByScopeKey = new Map<string, Map<string, boolean>>();
+
 export function PullRequestTimelineTab({
   revealUrl,
   onRevealSettled,
@@ -967,6 +997,8 @@ export function PullRequestTimelineTab({
       .filter((comment) => canEditPullRequestComment(detail, comment))
       .map((comment) => [comment.id, comment] as const),
   );
+  // Each order has its own position: the same offset would land on other events.
+  const viewKey = `${environmentId}:${detail.url}:${order}`;
   const orderedEvents = order === "newest" ? events : events.toReversed();
   const rows = groupPullRequestTimelineConversations(orderedEvents);
   const targetRowIndex =
@@ -985,25 +1017,52 @@ export function PullRequestTimelineTab({
     row.kind === "comments" ? row.events.some(matches) : matches(row.event),
   );
   const stopHolding = useRef<(() => void) | null>(null);
+  const pendingReveal = useRef<{ viewKey: string; url: string; index: number } | null>(null);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- invalidates pending virtual list work before it can settle a replaced target
+  useLayoutEffect(() => {
+    pendingReveal.current =
+      revealUrl === undefined || targetIndex < 0
+        ? null
+        : { viewKey, url: revealUrl, index: targetIndex };
+    return () => {
+      pendingReveal.current = null;
+    };
+  }, [viewKey, revealUrl, targetIndex]);
   const reveal = useEffectEvent(() => {
     const list = listRef.current;
-    const url = revealUrl;
-    if (url === undefined || revealAnchor === null || targetIndex < 0 || !list) return;
+    const target = pendingReveal.current;
+    if (!target || revealAnchor === null || !list) return;
     stopHolding.current?.();
-    void list.scrollToIndex({ index: targetIndex, viewPosition: 0, animated: false }).then(() => {
+    void list.scrollToIndex({ index: target.index, viewPosition: 0, animated: false }).then(() => {
+      if (target !== pendingReveal.current || listRef.current !== list) return;
       const scroller = list.getScrollableNode();
       const node = scroller?.querySelector<HTMLElement>("[data-pr-link-target=true]");
       if (scroller && node) stopHolding.current = holdLinkedNodeInView(node, scroller, () => 16);
-      onRevealSettled?.(url);
+      onRevealSettled?.(target.url);
     });
   });
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- reveals a link destination after activity loading and virtual list mounting
   useEffect(() => {
     reveal();
-    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- runs for each clicked link and again when activity resolves its row
-  }, [revealUrl, targetIndex]);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the hold observes DOM outside React and must end with the tab
-  useEffect(() => () => stopHolding.current?.(), []);
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- a link reveal is scoped to the order, URL, and resolved row
+  }, [viewKey, revealUrl, targetIndex]);
+  const restoringScroll = useRef(false);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- puts a remounted Timeline back at the scroll position it left, before paint
+  useLayoutEffect(() => {
+    const scroller = listRef.current?.getScrollableNode();
+    const scrollTop = timelineScrollTopByScopeKey.get(viewKey) ?? 0;
+    if (scroller && scrollTop !== 0 && revealUrl === undefined) {
+      restoringScroll.current = true;
+      stopHolding.current = holdScrollTop(scroller, scrollTop, () => {
+        restoringScroll.current = false;
+      });
+    }
+    return () => {
+      stopHolding.current?.();
+      stopHolding.current = null;
+    };
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- a link reveal takes precedence without restarting this scope's restore when it settles
+  }, [viewKey]);
   const openLink = useOpenLink(threadRef);
   const openOnHost: OpenOnHost = (url, event) => {
     void openLink(url, { event }).catch(console.error);
@@ -1021,10 +1080,22 @@ export function PullRequestTimelineTab({
       ? `${event.id}:${matches(event) ? (linked?.count ?? "") : ""}`
       : `thread:${event.id}:${matches(event) ? (linked?.count ?? "") : ""}:${event.thread.isResolved}:${pullRequestReviewOutcome(event.reviewState) === "dismissed"}`;
   };
+  const disclosureKey = `${environmentId}:${detail.url}`;
+  const disclosureFor = (row: PullRequestTimelineRow): Disclosure => {
+    const key = rowKey(row);
+    return {
+      saved: timelineDisclosureByScopeKey.get(disclosureKey)?.get(key),
+      onChange: (open) => {
+        const saved = timelineDisclosureByScopeKey.get(disclosureKey) ?? new Map<string, boolean>();
+        timelineDisclosureByScopeKey.set(disclosureKey, saved.set(key, open));
+      },
+    };
+  };
   const renderRow = ({ item: row }: { item: PullRequestTimelineRow }) => {
     if (row.kind === "comments") {
       return (
         <ConversationGroup
+          disclosure={disclosureFor(row)}
           events={row.events}
           revealAnchor={anchor}
           editable={editable}
@@ -1038,6 +1109,7 @@ export function PullRequestTimelineTab({
     if (event.thread !== undefined) {
       return (
         <ReviewThreadEvent
+          disclosure={disclosureFor(row)}
           event={event}
           thread={event.thread}
           detail={detail}
@@ -1098,6 +1170,11 @@ export function PullRequestTimelineTab({
       keyExtractor={rowKey}
       renderItem={renderRow}
       estimatedItemSize={140}
+      onScroll={(event) => {
+        if (!restoringScroll.current) {
+          timelineScrollTopByScopeKey.set(viewKey, event.nativeEvent.contentOffset.y);
+        }
+      }}
       tabIndex={-1}
       data-workspace-focus-default
       className="scrollbar-gutter-both h-full px-4 outline-none"

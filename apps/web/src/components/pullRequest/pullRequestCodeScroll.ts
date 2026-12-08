@@ -14,6 +14,7 @@ export function createPullRequestCodeScroll(key: string) {
   let pending = saved;
   return {
     expandedFileId: saved?.expanded ? saved.id : null,
+    hasPendingRestore: () => pending !== null,
     save(position: number, viewer: ScrollViewer) {
       if (pending !== null) return;
       const item = viewer.getRenderedItems().findLast((item) => {
@@ -29,8 +30,12 @@ export function createPullRequestCodeScroll(key: string) {
           (key.length + item.id.length) * 2 + 8,
         );
     },
-    restore(viewer: ScrollViewer) {
-      if (pending === null || viewer.getTopForItem(pending.id) === undefined) return;
+    restore(viewer: ScrollViewer, inventorySettled = false) {
+      if (pending === null) return;
+      if (viewer.getTopForItem(pending.id) === undefined) {
+        if (inventorySettled) pending = null;
+        return;
+      }
       const { id, offset } = pending;
       pending = null;
       viewer.scrollTo({ type: "item", id, align: "start", offset });
