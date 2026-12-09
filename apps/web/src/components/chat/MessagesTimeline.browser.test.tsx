@@ -1499,52 +1499,63 @@ describe("MessagesTimeline citations", () => {
       message(`Answer ${index} `.repeat(40), { role: "assistant" }, `select-assistant-${index}`),
     ]).flat();
     await using screen = await renderElement(
-      <CitationFollowTimeline
-        entries={entries}
-        routeThreadKey={routeThreadKey}
-        citationRequest={null}
-      />,
+      <div className="pt-16">
+        <CitationFollowTimeline
+          entries={entries}
+          routeThreadKey={routeThreadKey}
+          citationRequest={null}
+        />
+      </div>,
     );
     const viewport = screen.container.querySelector<HTMLElement>(".messages-timeline-scroll")!;
     const distanceFromEnd = () =>
       viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight;
-    await vi.waitFor(() => {
+    const { x, startY, outsideY } = await vi.waitFor(() => {
       expect(viewport.scrollHeight).toBeGreaterThan(viewport.clientHeight * 3);
       expect(distanceFromEnd()).toBeLessThanOrEqual(2);
+      const answer = screen.container.querySelector(
+        '[data-timeline-row-id="entry-select-assistant-15"] p',
+      );
+      expect(answer?.textContent).toContain("Answer 15");
+      const answerBox = answer!.getBoundingClientRect();
+      const x = Math.round(answerBox.left + 12);
+      const startY = Math.round(answerBox.top + 10);
+      expect(answer!.contains(document.elementFromPoint(x, startY))).toBe(true);
+      // Chromium needs space above the scroller to receive the out-of-bounds drag.
+      const outsideY = Math.round(viewport.getBoundingClientRect().top) - 30;
+      expect(outsideY).toBeGreaterThan(1);
+      return { x, startY, outsideY };
     });
-    const lastAnswer = screen.container.querySelector<HTMLElement>(
-      '[data-timeline-row-id="entry-select-assistant-15"]',
-    )!;
-    const answerBox = lastAnswer.getBoundingClientRect();
-    const box = viewport.getBoundingClientRect();
-    const x = Math.round(answerBox.left + 60);
-    const startY = Math.round(Math.min(answerBox.bottom, box.bottom) - 30);
+    const frame = window.frameElement?.getBoundingClientRect();
     const mouse = (
       type: "mousePressed" | "mouseMoved" | "mouseReleased",
       y: number,
       buttons: number,
+      clientX = x,
     ) =>
       cdp().send("Input.dispatchMouseEvent", {
         type,
-        x,
-        y,
+        x: clientX + (frame?.left ?? 0),
+        y: y + (frame?.top ?? 0),
         button: "left",
         buttons,
         clickCount: 1,
       });
     await mouse("mousePressed", startY, 1);
-    await mouse("mouseMoved", startY - 20, 1);
-    // Holding the drag above the viewport makes the browser scroll the selection into history.
-    let step = 0;
-    await vi.waitFor(
-      async () => {
-        step += 1;
-        await mouse("mouseMoved", Math.max(1, Math.round(box.top) - 30 - (step % 2)), 1);
-        expect(distanceFromEnd()).toBeGreaterThan(viewport.clientHeight * 2);
-      },
-      { timeout: 5_000, interval: 50 },
-    );
-    await mouse("mouseReleased", Math.max(1, Math.round(box.top) - 30), 0);
+    try {
+      await mouse("mouseMoved", startY, 1, x + 32);
+      await vi.waitFor(() => expect(String(getSelection()).length).toBeGreaterThan(0));
+      await mouse("mouseMoved", outsideY, 1);
+      // Drive the scroll without wheel input: Chromium edge autoscroll can stall under launchd.
+      viewport.scrollTop -= viewport.clientHeight * 3;
+      await vi.waitFor(() => expect(distanceFromEnd()).toBeGreaterThan(viewport.clientHeight * 2), {
+        timeout: 5_000,
+        interval: 50,
+      });
+      await expect.element(screen.getByRole("button", { name: "Scroll to end" })).toBeVisible();
+    } finally {
+      await mouse("mouseReleased", outsideY, 0);
+    }
     expect(distanceFromEnd()).toBeGreaterThan(viewport.clientHeight);
     expect(String(getSelection()).length).toBeGreaterThan(0);
 
