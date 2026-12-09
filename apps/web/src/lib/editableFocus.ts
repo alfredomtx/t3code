@@ -1,4 +1,4 @@
-import { isElementOfAnyWindow } from "./ownerWindow";
+import { isElementOfAnyWindow } from "./isElementOfAnyWindow";
 
 const EDITABLE_SELECTOR = [
   "input",

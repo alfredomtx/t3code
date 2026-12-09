@@ -2160,16 +2160,19 @@ it.layer(layerTest)("GitVcsDriver core integration", (it) => {
         const markerPath = pathService.join(yield* makeTmpDir(), "outlived-timeout");
         const driver = yield* GitVcsDriver.GitVcsDriver;
         const trapped = yield* Deferred.make<void>();
+        const ignoreSigterm = [
+          'process.on("SIGTERM", () => {});',
+          'console.log("trapped");',
+          'setTimeout(() => require("node:fs").writeFileSync(process.env.T3_TEST_MARKER, ""), 3000);',
+        ].join(" ");
 
         const command = yield* driver
           .execute({
             operation: "GitVcsDriver.test.ignoresSigterm",
             cwd,
-            args: [
-              "-c",
-              `alias.hang=!trap '' TERM; echo trapped; sleep 3; touch '${markerPath}'`,
-              "hang",
-            ],
+            // One process owns both the signal handler and the marker timer.
+            args: ["-c", `alias.hang=!exec "$T3_TEST_NODE" -e '${ignoreSigterm}'`, "hang"],
+            env: { T3_TEST_NODE: process.execPath, T3_TEST_MARKER: markerPath },
             progress: {
               onStdoutLine: (line) =>
                 line === "trapped" ? Deferred.succeed(trapped, undefined) : Effect.void,

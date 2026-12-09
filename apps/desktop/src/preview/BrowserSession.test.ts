@@ -588,6 +588,7 @@ describe("BrowserSession", () => {
               Effect.andThen(Deferred.await(answer)),
               Effect.map((response) => ({ response, checkboxChecked: false })),
             ),
+          showMessageBoxSync: () => Effect.die("unused"),
           showErrorBox: () => Effect.void,
         });
         yield* Effect.gen(function* () {
