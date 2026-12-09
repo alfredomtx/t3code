@@ -152,16 +152,21 @@ function HoverChat({
   available = true,
   detached = false,
   context = false,
+  embedded = false,
 }: {
   conflict?: boolean;
   available?: boolean;
   detached?: boolean;
   context?: boolean;
+  embedded?: boolean;
 }) {
+  const [composerElement, setComposerElement] = useState<HTMLDivElement | null>(null);
   const root = useRef<HTMLDivElement>(null);
   useChatShortcuts({
     enabled: true,
     getTimelineScrollableNode: () => (available ? root.current : null),
+    embedded,
+    composerElement,
     keybindings: conflict
       ? [
           {
@@ -187,9 +192,10 @@ function HoverChat({
     fallback: () => undefined,
   });
   return (
-    <div data-chat-column>
+    <div data-chat-column data-side-chat-pane={embedded ? "" : undefined}>
       <form>
         <div
+          ref={setComposerElement}
           data-testid="composer-editor"
           aria-label="Composer"
           contentEditable
@@ -242,6 +248,40 @@ function pressCopy(target: Element, overrides: KeyboardEventInit = {}) {
   target.dispatchEvent(event);
   return event.defaultPrevented;
 }
+
+it("copies in a thread pop-out but leaves its other inputs alone", async () => {
+  const frame = document.createElement("iframe");
+  document.body.append(frame);
+  try {
+    const owner = frame.contentDocument!;
+    const view = owner.defaultView!;
+    const container = owner.createElement("div");
+    owner.body.append(container);
+    await using _screen = await render(<HoverChat embedded />, { ...options, container });
+    using write = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue();
+    using _toast = vi.spyOn(anchoredToastManager, "add").mockReturnValue("copy-test");
+    const rect = container.querySelector('[data-testid="body-a"]')!.getBoundingClientRect();
+    view.dispatchEvent(
+      new view.PointerEvent("pointermove", {
+        clientX: rect.x + rect.width / 2,
+        clientY: rect.y + rect.height / 2,
+        pointerType: "mouse",
+      }),
+    );
+
+    const other = container.querySelector("input")!;
+    other.focus();
+    expect(pressCopy(other)).toBe(false);
+    expect(write).not.toHaveBeenCalled();
+
+    const editor = container.querySelector<HTMLElement>('[data-testid="composer-editor"]')!;
+    editor.focus();
+    expect(pressCopy(editor)).toBe(true);
+    expect(write).toHaveBeenCalledWith("Message A payload");
+  } finally {
+    frame.remove();
+  }
+});
 
 it.each([false, true])(
   "copies the exact primary action with composer focus, detached=%s",
