@@ -120,7 +120,7 @@ import {
   DEFERRED_COMMAND_MESSAGE_CONDITION,
   JAVASCRIPT_TRIM_WHITESPACE,
 } from "./deferredCommandMessage.ts";
-import { liveReadableSearchText } from "./liveMessageSearchIndex.ts";
+import { indexedSearchText } from "./messageSearchTextV138.ts";
 import {
   isFoldableTurnItemCandidate,
   isFoldableWorkItem,
@@ -3481,7 +3481,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
                 ${createdAt},
                 ${updatedAt},
                 ${payloadJson},
-                ${event.payload.streaming ? null : liveReadableSearchText(event.payload.text)}
+                ${event.payload.streaming ? null : indexedSearchText(event.payload.text)}
               )
               ON CONFLICT(message_id)
               DO UPDATE SET

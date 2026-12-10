@@ -233,14 +233,15 @@ describe("runMigrations", () => {
               (130, 'CleanMessageSearchIndex'),
               (131, 'WorkflowRunResultPreviews'),
               (132, 'DropCommandReceiptSequenceIndex'),
-              (133, 'StripStoredToolOutputImageBytes')
+              (133, 'StripStoredToolOutputImageBytes'),
+              (134, 'RefreshLinkLabelSearchText')
           `;
-          const official5812 = yield* history;
+          const official6030 = yield* history;
           const schema = yield* sql`SELECT type, name, sql FROM sqlite_master ORDER BY name`;
           const refusal = yield* Effect.exit(runMigrations());
           assert.isTrue(Exit.isFailure(refusal));
           assert.include(String(refusal), "would skip required schema migrations");
-          assert.deepStrictEqual(yield* history, official5812);
+          assert.deepStrictEqual(yield* history, official6030);
           assert.deepStrictEqual(
             yield* sql`SELECT type, name, sql FROM sqlite_master ORDER BY name`,
             schema,
@@ -282,6 +283,7 @@ describe("runMigrations", () => {
           [135, "WorkflowRunResultPreviews"],
           [136, "DropCommandReceiptSequenceIndex"],
           [137, "StripStoredToolOutputImageBytes"],
+          [138, "RefreshLinkLabelSearchText"],
         ]);
         assert.deepStrictEqual(
           yield* sql`SELECT * FROM workflow_opened_run_receipts`,
@@ -566,6 +568,7 @@ describe("runMigrations", () => {
           [135, "WorkflowRunResultPreviews"],
           [136, "DropCommandReceiptSequenceIndex"],
           [137, "StripStoredToolOutputImageBytes"],
+          [138, "RefreshLinkLabelSearchText"],
         ]);
         assert.deepStrictEqual((yield* history).slice(0, 134), prefix);
 
