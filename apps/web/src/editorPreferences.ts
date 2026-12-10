@@ -95,7 +95,7 @@ export function useOpenInPreferredEditor(
 
   return async (
     targetPath: string,
-    targetProjectRoot = projectRoot,
+    options?: { readonly exactPath?: boolean; readonly projectRoot?: string },
   ): Promise<
     AtomCommandResult<
       EditorId,
@@ -136,13 +136,14 @@ export function useOpenInPreferredEditor(
         ),
       );
     }
+    const targetProjectRoot = options?.projectRoot ?? projectRoot;
     const uri = /^file:\/\//iu.test(targetPath) ? parseFileUrlHref(targetPath) : null;
     const { line, column } = uri ? splitFilePathPosition("", uri.hash) : {};
     const result = await openInEditor({
       environmentId,
       input: {
         cwd: uri ? safeDecodeURIComponent(uri.path) : targetPath,
-        ...(uri ? { position: { line, column } } : {}),
+        ...(uri ? { position: { line, column } } : options?.exactPath ? { position: {} } : {}),
         editor,
         ...(targetProjectRoot ? { projectRoot: targetProjectRoot } : {}),
       },

@@ -6,6 +6,7 @@ import * as NodeFSP from "node:fs/promises";
 import {
   AssetAccessError,
   AssetCreateUrlInput,
+  AssetCreateUrlResult,
   AssetPreviewTypeValidationError,
   SOURCE_CONTROL_MEDIA_ASSET,
   ThreadId,
@@ -56,6 +57,9 @@ vi.mock("node:fs/promises", async (importOriginal) => {
   const actual = await importOriginal<typeof NodeFSP>();
   return { ...actual, open: vi.fn(actual.open), realpath: vi.fn(actual.realpath) };
 });
+
+const decodeCreateUrlInput = Schema.decodeEffect(AssetCreateUrlInput);
+const decodeCreateUrlResult = Schema.decodeEffect(AssetCreateUrlResult);
 
 const layerConfig = ServerConfig.ServerConfig.layerTest(process.cwd(), {
   prefix: "t3-asset-access-test-",
@@ -1249,6 +1253,36 @@ describe("AssetAccess", () => {
         },
       });
       expect(error.cause).toBeInstanceOf(WorkspacePaths.WorkspacePathOutsideRootError);
+    }).pipe(Effect.provide(layerTest)),
+  );
+
+  it.effect("issues URLs the contracts accept for images in deeply nested folders", () =>
+    Effect.gen(function* () {
+      const fileSystem = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const root = yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-asset-deep-" });
+      const nested = Array.from({ length: 16 }, () => "d".repeat(200));
+      const longPath = path.join(root, ...nested, "diagram.png");
+      const resource = { _tag: "workspace-file" as const, threadId: "thread-1" };
+      yield* decodeCreateUrlInput({ resource: { ...resource, path: longPath } });
+      // macOS caps filesystem paths at 1024 bytes, independently of the wire contract.
+      const directory = path.join(
+        root,
+        ...nested.slice(0, (yield* HostProcess.Platform) === "darwin" ? 4 : 16),
+      );
+      yield* fileSystem.makeDirectory(directory, { recursive: true });
+      const filePath = path.join(directory, "diagram.png");
+      yield* fileSystem.writeFileString(filePath, "png bytes");
+      const input = yield* decodeCreateUrlInput({
+        resource: { ...resource, path: filePath },
+      });
+      const result = yield* issueAssetUrl({ ...input, workspaceRoot: root });
+      yield* decodeCreateUrlResult(result);
+      const token = Buffer.from(JSON.stringify({ root, path: longPath })).toString("base64url");
+      yield* decodeCreateUrlResult({
+        ...result,
+        relativeUrl: `/api/assets/${token}.signature/diagram.png`,
+      });
     }).pipe(Effect.provide(layerTest)),
   );
 
