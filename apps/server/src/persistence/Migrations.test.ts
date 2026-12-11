@@ -76,7 +76,7 @@ const v2TableCount = Effect.gen(function* () {
 });
 
 describe("runMigrations", () => {
-  it.effect.each([86, 97, 101, 112, 122])(
+  it.effect.each([86, 97, 101, 112, 122, 138])(
     "upgrades published Personal history through %s without reusing its ids",
     (head) =>
       Effect.gen(function* () {
@@ -234,14 +234,15 @@ describe("runMigrations", () => {
               (131, 'WorkflowRunResultPreviews'),
               (132, 'DropCommandReceiptSequenceIndex'),
               (133, 'StripStoredToolOutputImageBytes'),
-              (134, 'RefreshLinkLabelSearchText')
+              (134, 'RefreshLinkLabelSearchText'),
+              (135, 'ScheduledTaskGateScript')
           `;
-          const official6030 = yield* history;
+          const official6055 = yield* history;
           const schema = yield* sql`SELECT type, name, sql FROM sqlite_master ORDER BY name`;
           const refusal = yield* Effect.exit(runMigrations());
           assert.isTrue(Exit.isFailure(refusal));
           assert.include(String(refusal), "would skip required schema migrations");
-          assert.deepStrictEqual(yield* history, official6030);
+          assert.deepStrictEqual(yield* history, official6055);
           assert.deepStrictEqual(
             yield* sql`SELECT type, name, sql FROM sqlite_master ORDER BY name`,
             schema,
@@ -284,6 +285,7 @@ describe("runMigrations", () => {
           [136, "DropCommandReceiptSequenceIndex"],
           [137, "StripStoredToolOutputImageBytes"],
           [138, "RefreshLinkLabelSearchText"],
+          [139, "ScheduledTaskGateScript"],
         ]);
         assert.deepStrictEqual(
           yield* sql`SELECT * FROM workflow_opened_run_receipts`,
@@ -569,6 +571,7 @@ describe("runMigrations", () => {
           [136, "DropCommandReceiptSequenceIndex"],
           [137, "StripStoredToolOutputImageBytes"],
           [138, "RefreshLinkLabelSearchText"],
+          [139, "ScheduledTaskGateScript"],
         ]);
         assert.deepStrictEqual((yield* history).slice(0, 134), prefix);
 

@@ -287,6 +287,15 @@ describe("root reopen shortcut", () => {
       selectedEnvironmentId: "remote",
     });
   });
+
+  it("forwards thread.copyReference to the desktop preview bridge", async () => {
+    setup();
+    await using _view = await renderShortcut();
+
+    expect(state.setShortcuts).toHaveBeenCalledWith(
+      expect.arrayContaining([expect.objectContaining({ command: "thread.copyReference" })]),
+    );
+  });
 });
 
 it("publishes effective custom preview shortcuts through the single guest writer and clears them on unmount", async () => {

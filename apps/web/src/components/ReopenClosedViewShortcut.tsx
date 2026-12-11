@@ -78,6 +78,7 @@ const PREVIEW_FORWARDED_COMMANDS = [
   "rightPanel.previousTab",
   "rightPanel.nextTab",
   "rightPanel.close",
+  "thread.copyReference",
 ] as const;
 
 const isGlobalPullRequests = (ref: ScopedThreadRef) =>

@@ -85,9 +85,11 @@ it.layer(NodeSqliteClient.layer({ filename: ":memory:" }))(
         assert.deepEqual(yield* indexed('"v1.2 #3"'), []);
         assert.deepEqual(yield* indexed('"posts.$postId_x.tsx"'), []);
 
-        assert.deepEqual(yield* runMigrations(), [[138, "RefreshLinkLabelSearchText"]]);
+        assert.deepEqual(yield* runMigrations({ toMigrationInclusive: 138 }), [
+          [138, "RefreshLinkLabelSearchText"],
+        ]);
         assert.deepEqual((yield* history).slice(0, 137), prefix);
-        assert.isEmpty(yield* runMigrations());
+        assert.isEmpty(yield* runMigrations({ toMigrationInclusive: 138 }));
 
         assert.deepEqual(yield* indexed('"v1.2 #3"'), ["escaped"]);
         assert.deepEqual(yield* indexed('"posts.$postId_x.tsx"'), ["partly-decoded"]);
