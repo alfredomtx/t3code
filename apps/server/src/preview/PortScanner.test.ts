@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off -- the stop test drives real server processes.
+// oxlint-disable effecttsgo/node-builtin-import -- the stop test drives real server processes.
 import * as NodeChildProcess from "node:child_process";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { it as effectIt } from "@effect/vitest";

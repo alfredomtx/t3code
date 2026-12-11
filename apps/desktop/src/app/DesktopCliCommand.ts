@@ -1,4 +1,4 @@
-// @effect-diagnostics-next-line nodeBuiltinImport:off -- FileSystem.access has no execute check.
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- FileSystem.access has no execute check.
 import * as NodeFSP from "node:fs/promises";
 
 import { PERSONAL_DESKTOP } from "@t3tools/shared/personalDesktop";

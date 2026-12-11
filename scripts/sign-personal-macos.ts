@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off -- Electron Builder calls this Node hook outside the Effect runtime.
+// oxlint-disable effecttsgo/node-builtin-import -- Electron Builder calls this Node hook outside the Effect runtime.
 import { sign as signApplication } from "@electron/osx-sign";
 import * as NodePath from "node:path";
 import * as NodeChildProcess from "node:child_process";

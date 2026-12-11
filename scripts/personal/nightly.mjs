@@ -327,7 +327,7 @@ async function main() {
     const changedFiles = git("diff", "--name-only", `${upstreamCommit}...HEAD`)
       .split("\n")
       .filter((file) => /\.(?:[cm]?[jt]sx?)$/u.test(file));
-    if (changedFiles.length) run("vp", ["lint", ...changedFiles]);
+    if (changedFiles.length) run("vp", ["exec", "effect-tsgo", "vp", "lint", ...changedFiles]);
     for (const workspace of [
       "@t3tools/shared",
       "@t3tools/scripts",

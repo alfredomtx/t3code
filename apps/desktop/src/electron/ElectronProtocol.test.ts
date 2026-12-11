@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off -- Act as the Vite plugin with a real ML-DSA key.
+// oxlint-disable effecttsgo/node-builtin-import -- Act as the Vite plugin with a real ML-DSA key.
 import * as NodeCrypto from "node:crypto";
 import * as TestClock from "effect/testing/TestClock";
 import * as Fiber from "effect/Fiber";

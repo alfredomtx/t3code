@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - Socket validation checks POSIX file type, ownership, and mode.
+// oxlint-disable effecttsgo/node-builtin-import -- Socket validation checks POSIX file type, ownership, and mode.
 import * as NodeFSP from "node:fs/promises";
 import * as NodeNet from "node:net";
 import * as NodePath from "node:path";

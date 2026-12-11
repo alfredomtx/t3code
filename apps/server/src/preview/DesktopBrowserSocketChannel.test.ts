@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - Real Unix socket modes and lifetime must be tested on disk.
+// oxlint-disable effecttsgo/node-builtin-import -- Real Unix socket modes and lifetime must be tested on disk.
 import * as NodeFSP from "node:fs/promises";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";

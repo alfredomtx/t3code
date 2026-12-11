@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - Exercises real Unix sockets in a private test directory.
+// oxlint-disable effecttsgo/node-builtin-import -- Exercises real Unix sockets in a private test directory.
 import * as NodeFSP from "node:fs/promises";
 import * as NodeChildProcess from "node:child_process";
 import * as NodeNet from "node:net";
