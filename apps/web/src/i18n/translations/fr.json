@@ -23537,5 +23537,6 @@
   "906ff163a619191c": "Utiliser plutôt un code d’appairage",
   "fd57ce952a2aa416": "facultatif",
   "22061727f95c9104": "Script de contrôle",
-  "b751a2090c6d9411": "S'exécute avant chaque exécution planifiée. L'agent ne démarre que si le script se termine avec 0."
+  "b751a2090c6d9411": "S'exécute avant chaque exécution planifiée. L'agent ne démarre que si le script se termine avec 0.",
+  "c50c6fb354af4a1a": "Copier le nom du fichier"
 }

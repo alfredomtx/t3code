@@ -15,6 +15,31 @@ export function DiffFilePathCopyButton({
   workspaceRoot: string | undefined;
 }) {
   const gt = useGT();
+  return (
+    <DiffFileCopyButton
+      value={formatFilePathForClipboard(filePath, workspaceRoot)}
+      label={gt`Copy file path`}
+      tooltip={gt`Copy path`}
+    />
+  );
+}
+
+export function DiffFileNameCopyButton({ fileName }: { fileName: string }) {
+  const gt = useGT();
+  const label = gt`Copy filename`;
+  return <DiffFileCopyButton value={fileName} label={label} tooltip={label} />;
+}
+
+function DiffFileCopyButton({
+  value,
+  label,
+  tooltip,
+}: {
+  value: string;
+  label: string;
+  tooltip: string;
+}) {
+  const gt = useGT();
   const ref = useRef<HTMLButtonElement>(null);
   const { copyToClipboard, isCopied } = useCopyToClipboard<void>({
     onError: (error) => showAnchoredCopyErrorToast(ref, error),
@@ -28,15 +53,13 @@ export function DiffFilePathCopyButton({
           ref={ref}
           size="icon-micro"
           variant="ghost-muted"
-          aria-label={gt`Copy file path`}
-          onClick={() =>
-            copyToClipboard(formatFilePathForClipboard(filePath, workspaceRoot), undefined)
-          }
+          aria-label={label}
+          onClick={() => copyToClipboard(value, undefined)}
         />
       }
       label={
         <>
-          <p>{isCopied ? gt`Copied` : gt`Copy path`}</p>
+          <p>{isCopied ? gt`Copied` : tooltip}</p>
         </>
       }
     >

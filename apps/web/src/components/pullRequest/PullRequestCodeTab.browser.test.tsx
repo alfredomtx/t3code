@@ -327,6 +327,23 @@ it("keeps the diff after a refresh that brings back the same page", async () => 
   await expect.element(screen.getByText("1 file", { exact: true })).toBeVisible();
 });
 
+it("copies a nested file's name without toggling its diff", async () => {
+  using writeText = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue(undefined);
+  using fixture = setup(null, {
+    patch: patch([".harness-composer/state/bootstrap-progress.yaml"]),
+  });
+  const container = document.createElement("div");
+  container.className = "h-[700px] w-[900px]";
+  await using screen = await render(fixture.tab(0), { container });
+  const collapse = screen.getByRole("button", { name: "Collapse diff", exact: true });
+  await expect.element(collapse).toBeVisible();
+
+  await screen.getByRole("button", { name: "Copy filename", exact: true }).click();
+
+  await expect.poll(() => writeText.mock.calls).toEqual([["bootstrap-progress.yaml"]]);
+  await expect.element(collapse).toBeVisible();
+});
+
 it("starts a persisted viewed file checked and collapsed", async () => {
   using fixture = setup({ files: [{ path: "a.ts", state: "viewed" }], truncated: false });
   const container = document.createElement("div");
