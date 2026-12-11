@@ -207,13 +207,24 @@ describe.skipIf(!symlinksSupported)("worktree checkout cache", () => {
     Effect.gen(function* () {
       const fixture = yield* setup;
       yield* fixture.build(yield* fixture.create("base", "main", false));
-      const folder = NodePath.join(fixture.repo, "f".repeat(200));
-      NodeFS.mkdirSync(folder);
-      for (let index = 0; index < 6_000; index++) {
+      const segment = "f".repeat(220);
+      const folder = NodePath.join(fixture.repo, segment, segment, segment);
+      NodeFS.mkdirSync(folder, { recursive: true });
+      for (let index = 0; index < 1_900; index++) {
         NodeFS.writeFileSync(NodePath.join(folder, `${index}.txt`), "x\n");
       }
       sh(fixture.repo, ["add", "-A"]);
       sh(fixture.repo, ["commit", "-qm", "many long paths"]);
+      const changes = sh(fixture.repo, [
+        "diff-tree",
+        "-r",
+        "-z",
+        "--name-status",
+        "--no-renames",
+        "HEAD^",
+        "HEAD",
+      ]);
+      assert.isAbove(Buffer.byteLength(changes), 1024 * 1024);
 
       // Uninterruptible, as TaskFolders creates each repository's worktree.
       const fast = yield* Effect.uninterruptible(fixture.create("fast"));
