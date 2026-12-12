@@ -329,14 +329,21 @@ async function main() {
       .filter((file) => /\.(?:[cm]?[jt]sx?)$/u.test(file));
     if (changedFiles.length) run("vp", ["exec", "effect-tsgo", "vp", "lint", ...changedFiles]);
     for (const workspace of [
-      "@t3tools/shared",
-      "@t3tools/scripts",
-      "@t3tools/desktop",
-      "@t3tools/client-runtime",
-      "@t3tools/web",
-      "t3",
+      "packages/shared",
+      "scripts",
+      "apps/desktop",
+      "packages/client-runtime",
+      "apps/web",
+      "apps/server",
     ])
-      run("vp", ["run", "--filter", workspace, "typecheck"]);
+      run("vp", [
+        "exec",
+        "effect-tsgo",
+        "tsrs",
+        "--noEmit",
+        "-p",
+        NodePath.join(workspace, "tsconfig.json"),
+      ]);
     run(
       process.execPath,
       [
