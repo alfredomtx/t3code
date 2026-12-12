@@ -127,6 +127,7 @@ function layerExecutorFor(input: {
         releaseUnlessBusy: () => Effect.succeed(true),
         forgetLoadedProviderThread: () => Effect.void,
         samplePromptSuggestion: () => Effect.void,
+        holdForTurnStart: (_input, effect) => effect,
         subscribePromptSuggestion: () => Stream.empty,
       }),
     ),

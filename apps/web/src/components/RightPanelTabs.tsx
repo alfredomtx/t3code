@@ -135,6 +135,7 @@ import { resolvePullRequestState } from "./pullRequest/pullRequestPresentation";
 import { resolvePullRequestReferenceHost } from "./pullRequest/pullRequestDetail.logic";
 import { PullRequestGlyph } from "~/components/pullRequest/pullRequestIcons";
 import { observeResize } from "~/lib/observeResize";
+import { isElementOfAnyWindow, useOwnerWindow } from "~/lib/ownerWindow";
 import { surfaceShortcutKey } from "~/lib/surfaceShortcutKey";
 import { textDirection } from "~/textDirection";
 import { SharedTooltipTrigger } from "~/components/ui/shared-tooltip";
@@ -497,13 +498,15 @@ function RightPanelEmptyState(props: {
   const highlightIndex =
     availableActions.length === 0 ? -1 : Math.min(highlight, availableActions.length - 1);
 
+  // The panel's own window: a thread pop-out's panel must not take the main window's keys.
+  const view = useOwnerWindow();
   const handleShortcut = useEffectEvent((event: KeyboardEvent) => {
     if (!props.open) return;
     const action = surfaceShortcutActionForKey(availableActions, event);
     if (!action) return;
-    if (document.querySelector(LAUNCHER_SHORTCUT_BLOCKING_LAYERS)) return;
+    if (view.document.querySelector(LAUNCHER_SHORTCUT_BLOCKING_LAYERS)) return;
     const target = event.composedPath()[0] ?? event.target;
-    if (target instanceof Element && surfaceShortcutTargetsTypingContext(target)) return;
+    if (isElementOfAnyWindow(target) && surfaceShortcutTargetsTypingContext(target)) return;
     event.preventDefault();
     event.stopPropagation();
     action.onClick();
@@ -511,9 +514,9 @@ function RightPanelEmptyState(props: {
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- subscribes a capture-phase window keydown listener for surface shortcuts while the menu is mounted
   useEffect(() => {
     const handler = (event: KeyboardEvent) => handleShortcut(event);
-    window.addEventListener("keydown", handler, true);
-    return () => window.removeEventListener("keydown", handler, true);
-  }, []);
+    view.addEventListener("keydown", handler, true);
+    return () => view.removeEventListener("keydown", handler, true);
+  }, [view]);
 
   const handleKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
     if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
@@ -591,7 +594,8 @@ function RightPanelEmptyState(props: {
                   onClick={action.onClick}
                   className={cn(
                     "flex h-8 w-full cursor-pointer items-center gap-2.5 rounded-(--control-radius) px-2.5 text-left text-sm transition-colors group-hover:bg-accent/60",
-                    isHighlighted(action) && "bg-accent/60",
+                    isHighlighted(action) &&
+                      "bg-accent/60 forced-colors:outline-2 forced-colors:outline-solid forced-colors:-outline-offset-2",
                   )}
                 >
                   {actionIcon(action, "size-4")}
@@ -1473,8 +1477,11 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
   const addSurfaceShortcutLabel = shortcutLabelForCommand(props.keybindings, "rightPanel.new", {
     context: { rightPanelOpen: true, terminalFocus: false },
   });
+
+  // The panel's own window: a thread pop-out's panel must not take the main window's keys.
+  const view = useOwnerWindow();
   const addSurfaceMenuBlocked = () =>
-    !addSurfaceMenuOpen && document.querySelector(LAUNCHER_SHORTCUT_BLOCKING_LAYERS) !== null;
+    !addSurfaceMenuOpen && view.document.querySelector(LAUNCHER_SHORTCUT_BLOCKING_LAYERS) !== null;
   const activateAdjacentTab = (direction: -1 | 1) => {
     if (props.surfaces.length < 2) return;
     const index = props.surfaces.findIndex((surface) => surface.id === props.activeSurfaceId);
@@ -1490,7 +1497,7 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
       if (canAddSurface && !addSurfaceMenuBlocked()) setAddSurfaceMenuOpen(true);
       return;
     }
-    if (document.querySelector(LAUNCHER_SHORTCUT_BLOCKING_LAYERS)) return;
+    if (view.document.querySelector(LAUNCHER_SHORTCUT_BLOCKING_LAYERS)) return;
     if (action === "rightPanel.previousTab") activateAdjacentTab(-1);
     else if (action === "rightPanel.nextTab") activateAdjacentTab(1);
   });
@@ -1502,7 +1509,7 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
       event.getModifierState("AltGraph")
     )
       return;
-    if (event.target instanceof Element && event.target.closest("[data-keybinding-capture]"))
+    if (isElementOfAnyWindow(event.target) && event.target.closest("[data-keybinding-capture]"))
       return;
     const command = resolveShortcutCommand(event, props.keybindings, {
       matchCommand: (candidate) =>
@@ -1513,7 +1520,7 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
     });
     if (command === "rightPanel.previousTab" || command === "rightPanel.nextTab") {
       if (props.surfaces.length < 2) return;
-      if (document.querySelector(LAUNCHER_SHORTCUT_BLOCKING_LAYERS)) return;
+      if (view.document.querySelector(LAUNCHER_SHORTCUT_BLOCKING_LAYERS)) return;
       event.preventDefault();
       event.stopPropagation();
       if (!event.repeat) activateAdjacentTab(command === "rightPanel.previousTab" ? -1 : 1);
@@ -1531,13 +1538,14 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- subscribes a document keydown listener for the new surface shortcut while the panel is open
   useEffect(() => {
     if (props.open === false) return;
-    document.addEventListener("keydown", onPanelKeyDown, true);
-    const unsubscribe = window.desktopBridge?.onMenuAction(onForwardedPanelAction);
+    view.document.addEventListener("keydown", onPanelKeyDown, true);
+    const unsubscribe =
+      view === window ? window.desktopBridge?.onMenuAction(onForwardedPanelAction) : undefined;
     return () => {
-      document.removeEventListener("keydown", onPanelKeyDown, true);
+      view.document.removeEventListener("keydown", onPanelKeyDown, true);
       unsubscribe?.();
     };
-  }, [props.open]);
+  }, [props.open, view]);
 
   const handleAddSurfaceMenuKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
     const action = surfaceShortcutActionForKey(addSurfaceActions, event.nativeEvent);
@@ -1779,7 +1787,9 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
       onMouseUp={(event) =>
         takeThumbButtonNavigation(
           event,
-          focusedSurface?.kind === "preview" ? dispatchPreviewAction : undefined,
+          focusedSurface?.kind === "preview"
+            ? (action) => dispatchPreviewAction(action, view)
+            : undefined,
         )
       }
     >

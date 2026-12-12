@@ -60,12 +60,7 @@ vi.mock(import("./ui/toast"), async (original) => {
   return { ...actual, toastManager: { ...actual.toastManager, add: testState.toast } };
 });
 
-import {
-  readConfirmDialogState,
-  subscribeConfirmDialogHost,
-  resetConfirmDialogForTests,
-  respondToConfirmDialog,
-} from "~/confirmDialog";
+import { confirmDialogsFor, resetConfirmDialogForTests } from "~/confirmDialog";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { serverVersionForAppVersion } from "~/versionSkew";
 import {
@@ -296,7 +291,8 @@ describe("ServerUpdateAction", () => {
 
   it("updates remote desktop apps through the shared update flow after confirmation", async () => {
     using _state = setup();
-    using _host = { [Symbol.dispose]: subscribeConfirmDialogHost(() => {}) };
+    const dialogs = confirmDialogsFor(window);
+    using _host = { [Symbol.dispose]: dialogs.subscribe(() => {}) };
     testState.updateServer.mockResolvedValue(success("desktop-app", "0.0.34"));
 
     await using screen = await renderAction({
@@ -304,13 +300,14 @@ describe("ServerUpdateAction", () => {
       desktopAppUpdate: true,
     });
     await click(screen, "Update");
-    expect(readConfirmDialogState()).toEqual(
+    const shown = dialogs.read();
+    expect(shown).toEqual(
       expect.objectContaining({
         status: "confirming",
         message: expect.stringContaining("Test server"),
       }),
     );
-    await act(async () => respondToConfirmDialog(true));
+    await act(async () => dialogs.respond(shown, true));
 
     expect(testState.updateServer).toHaveBeenCalledWith({
       environmentId: "env-test",

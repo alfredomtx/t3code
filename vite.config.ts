@@ -579,6 +579,7 @@ export default defineConfig({
       },
       ...Object.entries({
         "apps/desktop/src/app/DesktopLegacyLocalStorage.test.ts": 1,
+        "apps/server/src/orchestration-v2/runtimeLayer.test.ts": 2,
         "apps/web/src/browser/previewRuntime.test.ts": 1,
         "apps/web/src/components/ChatView.citationDraft.browser.test.tsx": 1,
         "apps/web/src/components/Sidebar.folderRow.browser.test.tsx": 2,

@@ -127,6 +127,7 @@ export const primaryServerProvidersAtom = Atom.make(
 /** Without a primary, global shortcuts follow unscoped Settings. */
 export function createShortcutKeybindingsStateAtom(input: {
   readonly primaryEnvironmentIdAtom: Atom.Atom<EnvironmentId | null>;
+  readonly localEnvironmentIdAtom: Atom.Atom<EnvironmentId | null>;
   readonly primaryConfigAtom: Atom.Atom<ServerConfig | null>;
   readonly environmentsAtom: Atom.Atom<
     ReadonlyMap<EnvironmentId, Pick<EnvironmentPresentation, "connection" | "serverConfig">>
@@ -138,9 +139,13 @@ export function createShortcutKeybindingsStateAtom(input: {
       const config = get(input.primaryConfigAtom);
       return { source: config === null ? null : primary, keybindings: config?.keybindings ?? null };
     }
-    const selected = [...get(input.environmentsAtom)].find(([, environment]) =>
-      isConnectedWithConfig(environment),
-    );
+    const environments = get(input.environmentsAtom);
+    const localId = get(input.localEnvironmentIdAtom);
+    const local = localId === null ? undefined : environments.get(localId);
+    const selected =
+      local !== undefined && isConnectedWithConfig(local)
+        ? ([localId, local] as const)
+        : [...environments].find(([, environment]) => isConnectedWithConfig(environment));
     return {
       source: selected?.[0] ?? null,
       keybindings: selected?.[1].serverConfig?.keybindings ?? null,
@@ -183,6 +188,7 @@ const environmentConnectionsAtom = Atom.make((get) => {
 
 const primaryShortcutStateAtom = createShortcutKeybindingsStateAtom({
   primaryEnvironmentIdAtom,
+  localEnvironmentIdAtom,
   primaryConfigAtom: primaryServerConfigAtom,
   environmentsAtom: environmentConnectionsAtom,
 });
