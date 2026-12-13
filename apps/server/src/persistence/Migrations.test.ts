@@ -17,7 +17,12 @@ import {
 } from "@t3tools/shared/databaseMigrationLog";
 import * as DatabaseMigrationProgress from "./DatabaseMigrationProgress.ts";
 
-import { migrationManifest, runMigrations } from "./Migrations.ts";
+import {
+  BUILD_MIGRATION_HEAD,
+  checkMigrations,
+  migrationManifest,
+  runMigrations,
+} from "./Migrations.ts";
 import WorkflowRunTagIndex from "./Migrations/127_WorkflowRunTagIndex.ts";
 import PullRequestThreadIndex from "./Migrations/128_PullRequestThreadIndex.ts";
 import WorkflowRunReferenceLookup from "./Migrations/129_WorkflowRunReferenceLookup.ts";
@@ -57,7 +62,7 @@ import DelegatedTaskReadIndexes from "./Migrations/102_DelegatedTaskReadIndexes.
 import ThreadItemCounts from "./Migrations/103_ThreadItemCounts.ts";
 
 const v2Migrations = migrationManifest.filter(([id]) => id >= 55);
-const newerMigrationId = Math.max(...migrationManifest.map(([id]) => id)) + 1;
+const newerMigrationId = BUILD_MIGRATION_HEAD + 1;
 
 const history = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
@@ -206,6 +211,8 @@ describe("runMigrations", () => {
             WHERE deleted_at IS NULL
               AND (CASE WHEN json_valid(payload_json) THEN json_type(payload_json, '$.pull Requests[0]') END) IS NOT NULL
           `;
+          const checked = yield* Effect.flip(checkMigrations());
+          assert.include(checked.message, "does not match");
           assert.isTrue(Exit.isFailure(yield* Effect.exit(runMigrations())));
           assert.deepStrictEqual(yield* history, before);
           yield* sql`DROP INDEX orchestration_v2_projection_threads_pull_requests_idx`;
@@ -286,6 +293,7 @@ describe("runMigrations", () => {
           [137, "StripStoredToolOutputImageBytes"],
           [138, "RefreshLinkLabelSearchText"],
           [139, "ScheduledTaskGateScript"],
+          [140, "DropUnusedNodeAndTurnItemIndexes"],
         ]);
         assert.deepStrictEqual(
           yield* sql`SELECT * FROM workflow_opened_run_receipts`,
@@ -502,16 +510,55 @@ describe("runMigrations", () => {
     }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
   );
 
-  it.effect("still starts after a newer build recorded a later V2 migration", () =>
+  it.effect("drops only the three retired indexes when upgrading Personal 139", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      yield* runMigrations({ toMigrationInclusive: 139 });
+      const schema = sql<{ name: string; sql: string | null }>`
+        SELECT name, sql FROM sqlite_schema ORDER BY name
+      `;
+      const retired = new Set([
+        "orchestration_v2_projection_nodes_parent_idx",
+        "orchestration_v2_projection_nodes_provider_turn_idx",
+        "orchestration_v2_projection_turn_items_provider_turn_idx",
+      ]);
+      const before = yield* schema;
+      assert.equal(before.filter(({ name }) => retired.has(name)).length, 3);
+      const payload = JSON.stringify({
+        text: String.raw`[\_\_nested\_\_.py](https://example.test/Foo_(bar_(baz)))`,
+      });
+      const storedText = String.raw`[\_\_nested\_\_.py](https://example.test/Foo_(bar_(baz)))`;
+      yield* sql`
+        INSERT INTO orchestration_v2_projection_messages (
+          message_id, thread_id, role, streaming, created_at, updated_at, payload_json, search_text
+        ) VALUES ('message:old', 'thread:old', 'user', 0, '2026-12-12', '2026-12-12', ${payload}, ${storedText})
+      `;
+      const oldMessage = sql`SELECT payload_json, search_text FROM orchestration_v2_projection_messages`;
+      const original = yield* oldMessage;
+      assert.deepStrictEqual(yield* runMigrations(), [[140, "DropUnusedNodeAndTurnItemIndexes"]]);
+      assert.deepStrictEqual(
+        yield* schema,
+        before.filter(({ name }) => !retired.has(name)),
+      );
+      assert.deepStrictEqual(yield* oldMessage, original);
+      assert.deepStrictEqual(yield* runMigrations(), []);
+      assert.deepStrictEqual(yield* oldMessage, original);
+    }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
+  );
+
+  it.effect("rejects unknown migrations but permits a lower partial target", () =>
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
       yield* runMigrations();
+      assert.deepStrictEqual(yield* runMigrations({ toMigrationInclusive: 55 }), []);
       yield* sql`
         INSERT INTO effect_sql_migrations (migration_id, name)
         VALUES (${newerMigrationId}, 'NewerV2Migration')
       `;
 
-      assert.deepStrictEqual(yield* runMigrations(), []);
+      const failure = yield* Effect.flip(runMigrations());
+      assert.equal(failure._tag, "MigrationError");
+      assert.include(failure.message, `${newerMigrationId}_NewerV2Migration`);
     }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
   );
 
@@ -572,6 +619,7 @@ describe("runMigrations", () => {
           [137, "StripStoredToolOutputImageBytes"],
           [138, "RefreshLinkLabelSearchText"],
           [139, "ScheduledTaskGateScript"],
+          [140, "DropUnusedNodeAndTurnItemIndexes"],
         ]);
         assert.deepStrictEqual((yield* history).slice(0, 134), prefix);
 

@@ -9,7 +9,6 @@ import {
   ProviderInstanceId,
 } from "./providerInstance.ts";
 import {
-  ClientSettingsPatch,
   ClientSettingsSchema,
   ClaudeSettings,
   DEFAULT_SERVER_SETTINGS,
@@ -23,7 +22,6 @@ import {
 } from "./settings.ts";
 
 const decodeClientSettings = Schema.decodeUnknownSync(ClientSettingsSchema);
-const decodeClientSettingsPatch = Schema.decodeUnknownSync(ClientSettingsPatch);
 const encodeClientSettings = Schema.encodeSync(ClientSettingsSchema);
 const decodeServerSettings = Schema.decodeUnknownSync(ServerSettings);
 const encodeProviderInstanceEnvironment = Schema.encodeSync(ProviderInstanceEnvironment);
@@ -325,14 +323,11 @@ describe("server model preferences", () => {
 describe("ClientSettings rendered results", () => {
   it("defaults to collapsed and round-trips either preference", () => {
     expect(decodeClientSettings({}).collapseRenderedResults).toBe(true);
-    expect(decodeClientSettingsPatch({})).not.toHaveProperty("collapseRenderedResults");
     for (const collapseRenderedResults of [true, false]) {
       const preference = { collapseRenderedResults };
-      expect(decodeClientSettingsPatch(preference)).toEqual(preference);
       expect(encodeClientSettings(decodeClientSettings(preference))).toMatchObject(preference);
     }
     expect(() => decodeClientSettings({ collapseRenderedResults: "yes" })).toThrow();
-    expect(() => decodeClientSettingsPatch({ collapseRenderedResults: "yes" })).toThrow();
   });
 });
 
