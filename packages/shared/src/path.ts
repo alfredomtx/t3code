@@ -65,10 +65,10 @@ export function normalizeProjectPathForComparison(value: string): string {
   return normalized;
 }
 
-/** Whether `target` is `root` or a path inside it, under {@link normalizeProjectPathForComparison}. */
+/** Compare resolved filesystem paths while preserving significant whitespace in POSIX names. */
 export function isSameOrInsideProjectPath(root: string, target: string): boolean {
-  const rootKey = normalizeProjectPathForComparison(root);
-  const targetKey = normalizeProjectPathForComparison(target);
+  const rootKey = normalizeFileMetadataPath(root);
+  const targetKey = normalizeFileMetadataPath(target);
   if (targetKey === rootKey) return true;
   const separator = isWindowsAbsolutePath(rootKey) ? "\\" : "/";
   return targetKey.startsWith(rootKey.endsWith(separator) ? rootKey : `${rootKey}${separator}`);

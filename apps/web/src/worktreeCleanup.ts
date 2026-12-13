@@ -12,8 +12,8 @@ export function getOrphanedWorktreePathForThread(
     return null;
   }
 
-  const targetWorktreePath = targetThread.worktreePath?.trim();
-  if (!targetWorktreePath) {
+  const targetWorktreePath = targetThread.worktreePath;
+  if (!targetWorktreePath?.trim()) {
     return null;
   }
 
@@ -34,13 +34,8 @@ export function getOrphanedWorktreePathForThread(
 }
 
 export function formatWorktreePathForDisplay(worktreePath: string): string {
-  const trimmed = worktreePath.trim();
-  if (!trimmed) {
-    return worktreePath;
-  }
-
-  const normalized = trimmed.replace(/\\/g, "/").replace(/\/+$/, "");
+  const normalized = worktreePath.replace(/\\/g, "/").replace(/\/+$/, "");
   const parts = normalized.split("/");
-  const lastPart = parts[parts.length - 1]?.trim() ?? "";
-  return lastPart.length > 0 ? lastPart : trimmed;
+  const lastPart = parts[parts.length - 1] ?? "";
+  return lastPart.length > 0 ? lastPart : worktreePath;
 }

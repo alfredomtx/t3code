@@ -5377,6 +5377,31 @@ it.effect("getWorktreeThreadIds returns both active and archived threads owning 
   }).pipe(Effect.provide(Layer.fresh(layerOmittableShellTest)), Effect.scoped),
 );
 
+it.effect("getWorktreeThreadIds distinguishes paths that differ by a trailing space", () =>
+  Effect.gen(function* () {
+    const worktree = "/worktrees/feature";
+    const owner = ThreadId.make("thread:worktree-space-owner");
+    yield* seedOmittableShellThread({
+      id: owner,
+      projectId: ProjectId.make("project:worktree-space"),
+      instanceId: ProviderInstanceId.make("codex-worktree-instance"),
+      worktreePath: `${worktree} `,
+      archived: true,
+    });
+
+    const call = yield* makeOmittableShellWireCaller();
+    for (const [worktreePath, expected] of [
+      [worktree, []],
+      [`${worktree} `, [owner]],
+    ] as const) {
+      const result = yield* decodeWireWorktreeThreadIds(
+        yield* call(ORCHESTRATION_V2_WS_METHODS.getWorktreeThreadIds, { worktreePath }),
+      );
+      assert.deepEqual(result.threadIds, expected);
+    }
+  }).pipe(Effect.provide(Layer.fresh(layerOmittableShellTest)), Effect.scoped),
+);
+
 it.effect("getWorktreeThreadIds finds a thread that stores a symlink alias of the worktree", () =>
   Effect.gen(function* () {
     const fileSystem = yield* FileSystem.FileSystem;

@@ -96,6 +96,20 @@ describe("getOrphanedWorktreePathForThread", () => {
     expect(getOrphanedWorktreePathForThread(threads, ThreadId.make("thread-2"))).toBeNull();
   });
 
+  it("keeps trailing spaces when selecting an orphaned worktree for removal", () => {
+    const path = "/tmp/repo/worktrees/feature-a ";
+    const id = ThreadId.make("thread-1");
+    const target = makeThread({ id, worktreePath: path });
+
+    expect(getOrphanedWorktreePathForThread([target], id)).toBe(path);
+    expect(
+      getOrphanedWorktreePathForThread([target], id, [{ workspaceRoot: path.trimEnd() }]),
+    ).toBe(path);
+    expect(
+      getOrphanedWorktreePathForThread([target], id, [{ workspaceRoot: `${path}/nested` }]),
+    ).toBeNull();
+  });
+
   it("ignores threads linked to different worktrees", () => {
     const threads = [
       makeThread({
