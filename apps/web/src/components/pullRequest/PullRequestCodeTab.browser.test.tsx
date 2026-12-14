@@ -1724,3 +1724,68 @@ it("keeps an expanded file expanded when remounted, as after a thread switch", a
     .element(screen.getByRole("button", { name: "Collapse diff", exact: true }))
     .toHaveAttribute("aria-expanded", "true");
 });
+
+it("comes back at the diff scroll position it left when remounted", async () => {
+  using fixture = setup(null, {
+    patch: {
+      ...firstPage,
+      patch: Array.from({ length: 41 }, (_, i) => filePatch(`early-${i}.ts`)).join(""),
+    },
+    changedFiles: 41,
+  });
+  const surface = () => document.querySelector<HTMLElement>(".diff-render-surface")!;
+  {
+    await using screen = await render(fixture.tab(0), { container: pagedContainer() });
+    await expect.element(screen.getByText("early-0.ts", { exact: true })).toBeVisible();
+    surface().scrollTop = 600;
+    surface().dispatchEvent(new Event("scroll"));
+    await vi.waitFor(() => expect(surface().scrollTop).toBe(600));
+  }
+
+  await using screen = await render(fixture.tab(0), { container: pagedContainer() });
+  await expect.element(screen.getByText(/\.ts$/).first()).toBeInTheDocument();
+  await vi.waitFor(() => expect(surface().scrollTop).toBe(600));
+});
+
+it("refreshes inline review pagination when comment count or cursor changes", async () => {
+  using fixture = setup();
+  const container = document.createElement("div");
+  container.className = "flex h-[700px] w-[900px]";
+  const thread = (commentCount: number, nextCommentsCursor?: string) => [
+    {
+      id: "thread",
+      path: "a.ts",
+      line: 3,
+      side: "right" as const,
+      isResolved: false,
+      isOutdated: false,
+      comments: [
+        {
+          id: "c1",
+          author: { login: "r", name: null, avatarUrl: null },
+          body: "Hi",
+          createdAt: "2026-09-01T00:00:00Z",
+          url: null,
+        },
+      ],
+      commentCount,
+      ...(nextCommentsCursor ? { nextCommentsCursor } : {}),
+    },
+  ];
+  await using screen = await render(
+    fixture.tab(0, { detail: { ...detail, reviewThreads: thread(1) } }),
+    { container },
+  );
+  await expect.element(screen.getByRole("button", { name: "Open · 1 comment" })).toBeVisible();
+  await screen.rerender(fixture.tab(0, { detail: { ...detail, reviewThreads: thread(2) } }));
+  await expect.element(screen.getByRole("button", { name: "Open · 2 comments" })).toBeVisible();
+  await expect
+    .element(screen.getByRole("button", { name: "Load more comments", exact: true }))
+    .not.toBeInTheDocument();
+  await screen.rerender(
+    fixture.tab(0, { detail: { ...detail, reviewThreads: thread(2, "page-2") } }),
+  );
+  await expect
+    .element(screen.getByRole("button", { name: "Load more comments", exact: true }))
+    .toBeVisible();
+});

@@ -180,6 +180,7 @@ beforeEach(() => {
     projectId: ProjectId.make("project"),
     threadId: null,
     boundModelSelectionMode: "inherit_thread",
+    sendMode: "queue",
     workspaceStrategy: { type: "root" },
     modelSelection: {
       instanceId: ProviderInstanceId.make("codex"),

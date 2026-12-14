@@ -51,6 +51,7 @@ export function ScheduledTaskModelPickerRouteScreen() {
     [config, selectedModel, projectId],
   );
   const providerGroups = useMemo(() => groupByProvider(models), [models]);
+
   const selectedOption = models.find(
     (option) =>
       option.selection.instanceId === selectedModel?.instanceId &&
@@ -110,7 +111,6 @@ export function ScheduledTaskModelPickerRouteScreen() {
             : current,
         )
       }
-      optionDescriptors={optionDescriptors}
       onUpdateOptionSelections={(options) =>
         setEditor((current) =>
           current?.draft.modelSelection

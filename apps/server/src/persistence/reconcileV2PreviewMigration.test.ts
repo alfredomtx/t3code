@@ -62,6 +62,14 @@ it.effect("appends upstream migrations after published Personal migration 108", 
       [138, "RefreshLinkLabelSearchText"],
       [139, "ScheduledTaskGateScript"],
       [140, "DropUnusedNodeAndTurnItemIndexes"],
+      [141, "EffectClaimIndex"],
+      [142, "ActiveShellIndexDelegatedFrom"],
+      [143, "TurnItemFoldPlanningIndexes"],
+      [144, "LimitRecoveryWakeIndex"],
+      [145, "PendingHandoffIndex"],
+      [146, "ThreadWorktreeLookupIndex"],
+      [147, "IssueThreadIndex"],
+      [148, "ScheduledTaskSendMode"],
     ]);
     assert.deepStrictEqual(yield* runMigrations(), []);
   }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
@@ -161,6 +169,14 @@ describe("V2 preview upgrade", () => {
         [138, "RefreshLinkLabelSearchText"],
         [139, "ScheduledTaskGateScript"],
         [140, "DropUnusedNodeAndTurnItemIndexes"],
+        [141, "EffectClaimIndex"],
+        [142, "ActiveShellIndexDelegatedFrom"],
+        [143, "TurnItemFoldPlanningIndexes"],
+        [144, "LimitRecoveryWakeIndex"],
+        [145, "PendingHandoffIndex"],
+        [146, "ThreadWorktreeLookupIndex"],
+        [147, "IssueThreadIndex"],
+        [148, "ScheduledTaskSendMode"],
       ]);
       assert.deepStrictEqual(yield* runMigrations(), []);
       assert.deepStrictEqual(yield* sql`SELECT * FROM orchestration_v2_legacy_imports`, imports);
@@ -324,6 +340,14 @@ describe("V2 preview upgrade", () => {
         [138, "RefreshLinkLabelSearchText"],
         [139, "ScheduledTaskGateScript"],
         [140, "DropUnusedNodeAndTurnItemIndexes"],
+        [141, "EffectClaimIndex"],
+        [142, "ActiveShellIndexDelegatedFrom"],
+        [143, "TurnItemFoldPlanningIndexes"],
+        [144, "LimitRecoveryWakeIndex"],
+        [145, "PendingHandoffIndex"],
+        [146, "ThreadWorktreeLookupIndex"],
+        [147, "IssueThreadIndex"],
+        [148, "ScheduledTaskSendMode"],
       ]);
     }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
   );

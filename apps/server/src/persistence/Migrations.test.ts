@@ -294,6 +294,14 @@ describe("runMigrations", () => {
           [138, "RefreshLinkLabelSearchText"],
           [139, "ScheduledTaskGateScript"],
           [140, "DropUnusedNodeAndTurnItemIndexes"],
+          [141, "EffectClaimIndex"],
+          [142, "ActiveShellIndexDelegatedFrom"],
+          [143, "TurnItemFoldPlanningIndexes"],
+          [144, "LimitRecoveryWakeIndex"],
+          [145, "PendingHandoffIndex"],
+          [146, "ThreadWorktreeLookupIndex"],
+          [147, "IssueThreadIndex"],
+          [148, "ScheduledTaskSendMode"],
         ]);
         assert.deepStrictEqual(
           yield* sql`SELECT * FROM workflow_opened_run_receipts`,
@@ -421,9 +429,10 @@ describe("runMigrations", () => {
         v2Migrations,
       );
       assert.deepStrictEqual(
-        steps,
+        steps.map((step) => step && { current: step.current, total: step.total }),
         v2Migrations.map((_, index) => ({ current: index + 1, total: v2Migrations.length })),
       );
+      assert.isTrue(steps.some((step) => step?.long));
       assert.deepStrictEqual(loggedSteps, steps);
       assert.isNull(yield* Ref.get(current));
       assert.deepStrictEqual(
@@ -535,13 +544,20 @@ describe("runMigrations", () => {
       `;
       const oldMessage = sql`SELECT payload_json, search_text FROM orchestration_v2_projection_messages`;
       const original = yield* oldMessage;
-      assert.deepStrictEqual(yield* runMigrations(), [[140, "DropUnusedNodeAndTurnItemIndexes"]]);
+      assert.deepStrictEqual(yield* runMigrations({ toMigrationInclusive: 140 }), [
+        [140, "DropUnusedNodeAndTurnItemIndexes"],
+      ]);
       assert.deepStrictEqual(
         yield* schema,
         before.filter(({ name }) => !retired.has(name)),
       );
       assert.deepStrictEqual(yield* oldMessage, original);
-      assert.deepStrictEqual(yield* runMigrations(), []);
+      assert.deepStrictEqual(yield* runMigrations({ toMigrationInclusive: 140 }), []);
+      assert.deepStrictEqual(yield* oldMessage, original);
+      assert.deepStrictEqual(
+        yield* runMigrations(),
+        migrationManifest.filter(([id]) => id > 140),
+      );
       assert.deepStrictEqual(yield* oldMessage, original);
     }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
   );
@@ -620,6 +636,14 @@ describe("runMigrations", () => {
           [138, "RefreshLinkLabelSearchText"],
           [139, "ScheduledTaskGateScript"],
           [140, "DropUnusedNodeAndTurnItemIndexes"],
+          [141, "EffectClaimIndex"],
+          [142, "ActiveShellIndexDelegatedFrom"],
+          [143, "TurnItemFoldPlanningIndexes"],
+          [144, "LimitRecoveryWakeIndex"],
+          [145, "PendingHandoffIndex"],
+          [146, "ThreadWorktreeLookupIndex"],
+          [147, "IssueThreadIndex"],
+          [148, "ScheduledTaskSendMode"],
         ]);
         assert.deepStrictEqual((yield* history).slice(0, 134), prefix);
 
