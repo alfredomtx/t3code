@@ -41,6 +41,8 @@ const THREAD_KEYBINDING_COMMANDS = [
   "thread.editLastSentMessage",
   "thread.previous",
   "thread.next",
+  "thread.recent.next",
+  "thread.recent.previous",
   "thread.copyReference",
   "thread.settle",
   "thread.pin",

@@ -20,7 +20,7 @@ import * as Context from "effect/Context";
 import {
   messageSearchText,
   nonPlaceholderMessageCondition,
-  unaccentedMessageSearchText,
+  unaccentedMessageSearchText as stripMessageSearchAccents,
 } from "./messageSearchIndex.ts";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -44,6 +44,19 @@ import { threadSearchPullRequests } from "@t3tools/shared/threadPullRequests";
 import { indexedMessageCondition, searchableThreadCondition } from "./liveMessageSearchIndex.ts";
 import { loadOlderSettledThreadsPage } from "./ShellStream.ts";
 import { withoutWebhookUrlToken } from "../scheduledTasks/webhookUrlToken.ts";
+
+/**
+ * The folded text without the separate accents the index drops, so a scan's substring
+ * filters read "resume" in "re\u0301sume\u0301" as the index does.
+ */
+const unaccentedMessageSearchText = (sql: SqlClient.SqlClient) => {
+  const text = sql.literal(
+    `replace(replace(COALESCE(messages.search_text, json_extract(messages.payload_json, '$.text')), '’', ''''), '‘', '''')`,
+  );
+  // Each dropped accent is U+0300-U+0331, whose UTF-8 starts with byte 0xCC.
+  return sql`CASE WHEN instr(CAST(${text} AS BLOB), x'cc') > 0
+    THEN ${stripMessageSearchAccents(sql)} ELSE ${text} END`;
+};
 
 // When the user last wrote in the thread aliased `threads`, as the clients
 // rank recency; agent notices and scheduled task prompts in the user role do not count.
