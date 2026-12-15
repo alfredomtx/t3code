@@ -185,10 +185,15 @@ const makeHarness = Effect.fn(function* (options: {
     );
   }
 
+  const closeIdleStarted = yield* Deferred.make<void>();
   const terminals = Layer.succeed(
     TerminalManager.TerminalManager,
     TerminalManager.TerminalManager.of({
       ...realManager,
+      closeIdle: (input) =>
+        Deferred.succeed(closeIdleStarted, undefined).pipe(
+          Effect.andThen(realManager.closeIdle(input)),
+        ),
       open: (input, openOptions) =>
         (options.opening
           ? Deferred.succeed(options.opening, undefined).pipe(Effect.andThen(Effect.never))
@@ -347,6 +352,7 @@ const makeHarness = Effect.fn(function* (options: {
     listeners,
     writes,
     outputLines,
+    closeIdleStarted,
     emitOutput,
     emitExit,
     emitActivity,
@@ -462,7 +468,7 @@ describe("ProjectSetupScriptRunner", () => {
 
   it.effect("types into a quiet shell that has no line editor and completes at its prompt", () =>
     Effect.gen(function* () {
-      const { writes, emitOutput, completion } = yield* setup({
+      const { writes, emitOutput, completion, closeIdleStarted } = yield* setup({
         command: "printf '%s\\n' 'setup-ready'\n".repeat(120),
       });
       yield* TestClock.adjust("3 seconds");
@@ -475,7 +481,9 @@ describe("ProjectSetupScriptRunner", () => {
       yield* emitOutput(`\x1b[?2004h\x1b[?2004l\r\n${sentinel}0\r\n$ `);
       const done = yield* completion.pipe(Effect.forkChild({ startImmediately: true }));
       yield* TestClock.adjust("999 millis");
-      expect(done.pollUnsafe()).toBeDefined();
+      // Prompt detection must finish before its fallback, even if terminal cleanup is still running.
+      expect(yield* Deferred.isDone(closeIdleStarted)).toBe(true);
+      expect(yield* Fiber.join(done)).toMatchObject({ exitCode: 0 });
     }),
   );
 
