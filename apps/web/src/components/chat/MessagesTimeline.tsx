@@ -202,12 +202,10 @@ const TIMELINE_LIST_FADE_HEADER = (
   <div className="h-[var(--workspace-titlebar-scroll-fade-height)]" />
 );
 function TimelineListFooter({
-  composerInset,
   onGrow,
   status,
   children,
 }: {
-  readonly composerInset: number;
   readonly onGrow: (() => void) | undefined;
   readonly status: ReactNode;
   readonly children?: ReactNode;
@@ -231,7 +229,6 @@ function TimelineListFooter({
         {status === null ? null : (
           <div className="pointer-events-none absolute inset-x-0 top-0">{status}</div>
         )}
-        <div aria-hidden style={{ height: composerInset }} />
         <div aria-hidden className="h-3 sm:h-4" />
       </div>
     </div>
@@ -814,19 +811,27 @@ const ConversationTimeline = memo(function ConversationTimeline({
     rememberedPosition?.atEnd !== false &&
     lastUserMessageRowIndex(rows) >= 0;
   const opensAwayFromEnd = rememberedPosition?.atEnd === false || anchorLastUserMessage;
-  // A shrinking bottom inset is a layout settle: it can reveal an earlier row whose measured
-  // height the animated follow only chases, so the end follows instantly until new rows land.
-  const [insetShrink, setInsetShrink] = useState({
+  // Inset shrink and fold changes can reveal tall unmeasured rows. Pin layout changes
+  // instantly so a subsequent streaming update starts its animation from the measured end.
+  const [endLayout, setEndLayout] = useState({
     inset: contentInsetEndAdjustment,
+    expandedRuns: paintedExpandedRunIds,
+    expandedAttempts: paintedExpandedAttemptIds,
     rows: null as ReadonlyArray<MessagesTimelineRow> | null,
   });
-  if (insetShrink.inset !== contentInsetEndAdjustment) {
-    setInsetShrink({
+  const endLayoutChanged =
+    contentInsetEndAdjustment < endLayout.inset ||
+    paintedExpandedRunIds !== endLayout.expandedRuns ||
+    paintedExpandedAttemptIds !== endLayout.expandedAttempts;
+  if (endLayoutChanged || contentInsetEndAdjustment !== endLayout.inset) {
+    setEndLayout({
       inset: contentInsetEndAdjustment,
-      rows: contentInsetEndAdjustment < insetShrink.inset ? rows : insetShrink.rows,
+      expandedRuns: paintedExpandedRunIds,
+      expandedAttempts: paintedExpandedAttemptIds,
+      rows: endLayoutChanged ? rows : endLayout.rows,
     });
   }
-  const insetSettling = insetShrink.rows === rows;
+  const endLayoutSettling = endLayout.rows === rows;
   const readAloudSettings = useClientSettings((settings) => settings.readAloud);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Lends the read-aloud player a way back to a reply that virtualization unmounted.
   useEffect(
@@ -1438,7 +1443,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
           !syncing &&
           !prefersReducedMotion &&
           settlingListIdentity === null &&
-          !insetSettling
+          !endLayoutSettling
         ? TIMELINE_MAINTAIN_SCROLL_AT_END_SMOOTH
         : TIMELINE_MAINTAIN_SCROLL_AT_END;
   // Legend animates every end pin of an animated list and queues resize pins behind a running
@@ -1889,11 +1894,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
     gapLoading: gapSeamsByRow.size > 0 && historyLoading,
   };
   const timelineListFooter = (
-    <TimelineListFooter
-      composerInset={anchoredEndSpace ? 0 : contentInsetEndAdjustment}
-      onGrow={onFooterGrow}
-      status={footerStatus}
-    >
+    <TimelineListFooter onGrow={onFooterGrow} status={footerStatus}>
       {gapControls(null)}
       {footer}
       {unmatchedPendingApprovals.length > 0 ? (
@@ -1993,6 +1994,10 @@ const ConversationTimeline = memo(function ConversationTimeline({
               {...(alwaysRender ? { alwaysRender } : {})}
               onLoad={handleListLoad}
               {...(anchoredEndSpace ? { anchoredEndSpace } : {})}
+              // Let Legend account for the inset in the same layout as the rows.
+              {...(!anchoredEndSpace && contentInsetEndAdjustment > 0
+                ? { contentContainerStyle: { paddingBottom: contentInsetEndAdjustment } }
+                : {})}
               contentInsetEndAdjustment={anchoredEndSpace ? contentInsetEndAdjustment : 0}
               maintainScrollAtEnd={maintainScrollAtEnd}
               onLayout={pinEndOnViewportResize}
