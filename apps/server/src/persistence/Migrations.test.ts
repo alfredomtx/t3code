@@ -304,6 +304,7 @@ describe("runMigrations", () => {
           [148, "ScheduledTaskSendMode"],
           [149, "SubagentResultTransferIndex"],
           [150, "EffectOutboxPruneIndex"],
+          [151, "WorkflowStepThreadIndex"],
         ]);
         assert.deepStrictEqual(
           yield* sql`SELECT * FROM workflow_opened_run_receipts`,
@@ -648,6 +649,7 @@ describe("runMigrations", () => {
           [148, "ScheduledTaskSendMode"],
           [149, "SubagentResultTransferIndex"],
           [150, "EffectOutboxPruneIndex"],
+          [151, "WorkflowStepThreadIndex"],
         ]);
         assert.deepStrictEqual((yield* history).slice(0, 134), prefix);
 

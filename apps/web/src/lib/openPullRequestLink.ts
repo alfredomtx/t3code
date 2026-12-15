@@ -5,7 +5,7 @@ import type { EnvironmentId, ProjectId, ScopedThreadRef } from "@t3tools/contrac
 import { useAtomValue } from "@effect/atom-react";
 import { useNavigate, useRouter, type AnyRouter } from "@tanstack/react-router";
 import { type MouseEvent } from "react";
-import { msg } from "gt-react";
+import { getMessages, msg } from "gt-react";
 
 import {
   resolveChangeRequestLinkTarget,
@@ -16,7 +16,7 @@ import { canOpenLinksInApp } from "../browser/browserLinkTarget";
 import { useOpenLink } from "../browser/useOpenLink";
 import { useClientSettings } from "../hooks/useSettings";
 import { stackedThreadToast, toastManager } from "../components/ui/toast";
-import { m } from "../i18n/messages";
+
 import { PULL_REQUESTS_PANEL_REF, rightPanelHostRef, useRightPanelStore } from "../rightPanelStore";
 import {
   selectThreadBranchBaseRef,
@@ -253,7 +253,7 @@ export function useOpenChangeRequestLink(
           ignoreWhitespace,
         },
       })
-        .then((result) => {
+        .then(async (result) => {
           if (
             !deferredOpen.isCurrent() ||
             scopedThreadKey(rightPanelHostRef(clickedThreadRef)) !== hostKey ||
@@ -278,6 +278,8 @@ export function useOpenChangeRequestLink(
             window.desktopBridge === undefined &&
             (browserLinkTarget !== "app" || !canOpenLinksInApp(resolvedThreadRef))
           ) {
+            const m = await getMessages();
+            if (!deferredOpen.isCurrent()) return;
             const toastId = toastManager.add(
               stackedThreadToast({
                 type: "info",
@@ -361,8 +363,9 @@ export function useOpenPrLink(threadRef?: ScopedThreadRef) {
     event.preventDefault();
     if (!openInBrowser && openChangeRequest(event, prUrl, targetThreadRef)) return true;
 
-    void openLink(prUrl, { event, threadRef: targetThreadRef }).catch((error: unknown) => {
+    void openLink(prUrl, { event, threadRef: targetThreadRef }).catch(async (error: unknown) => {
       console.error(error);
+      const m = await getMessages();
       toastManager.add(
         stackedThreadToast({
           type: "error",

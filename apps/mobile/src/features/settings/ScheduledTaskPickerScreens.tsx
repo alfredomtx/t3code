@@ -18,9 +18,9 @@ import { useSearchToolbarInset } from "../../components/ui/useBarInset";
 import { buildModelOptions, groupByProvider } from "../../lib/modelOptions";
 import { resolveProviderOptionDescriptors } from "../../lib/providerOptions";
 import {
+  useDestinationThreadShells,
   useEnvironmentServerConfig,
   useProjects,
-  useVisibleThreadShells,
 } from "../../state/entities";
 import { useDebouncedValue, usePaginatedBranches, useThreadSearch } from "../../state/queries";
 import { BranchPickerScreen } from "../threads/NewTaskContextPickerScreens";
@@ -226,7 +226,7 @@ export function ScheduledTaskThreadPickerRouteScreen() {
   const projectId = editor?.draft.projectId ?? null;
   const threadId = editor?.draft.threadId ?? null;
   const currentLabel = useScheduledTaskDestinationLabel(environmentId, threadId);
-  const shells = useVisibleThreadShells();
+  const shells = useDestinationThreadShells();
   const [query, setQuery] = useState("");
   const search = {
     value: query,

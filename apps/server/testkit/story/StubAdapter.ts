@@ -31,8 +31,10 @@ export interface StoryProviderConfig {
     readonly sessions?: Partial<OrchestrationV2ProviderCapabilities["sessions"]>;
   };
   readonly scriptOpenSession?: boolean;
+  readonly scriptEnsureThread?: boolean;
   readonly scriptResumeThread?: boolean;
   readonly supportsResumeTurn?: boolean;
+  readonly backgroundTasksEndWithProcess?: true;
   readonly continuationKey?: string;
   readonly planSelectionTransition?: ProviderAdapter.ProviderAdapter["Service"]["planSelectionTransition"];
   readonly needsOwnTurn?: ProviderAdapter.ProviderAdapter["Service"]["needsOwnTurn"];
@@ -184,21 +186,29 @@ export const make = (input: {
           lastError: null,
         },
         supportsRestartSteerReceipts: () => driver === "codex",
+        ...(input.config.backgroundTasksEndWithProcess === true
+          ? { backgroundTasksEndWithProcess: true as const }
+          : {}),
         events: Stream.fromQueue(events),
-        ensureThread: ({ threadId, forceNewNativeThread }) =>
-          Effect.sync(() => {
-            const thread = newProviderThread(threadId, now, null);
-            return forceNewNativeThread
-              ? {
-                  ...thread,
-                  nativeThreadRef: {
-                    driver,
-                    nativeId: `native:replacement:${instanceId}:${threadId}:${++replacementOrdinal}`,
-                    strength: "strong",
-                  },
-                }
-              : thread;
-          }),
+        ensureThread: Effect.fn("Story.StubAdapter.ensureThread")(function* ({
+          threadId,
+          forceNewNativeThread,
+        }) {
+          if (input.config.scriptEnsureThread) {
+            yield* calls.suspend("ensureThread", { ...base, threadId });
+          }
+          const thread = newProviderThread(threadId, now, null);
+          return forceNewNativeThread
+            ? {
+                ...thread,
+                nativeThreadRef: {
+                  driver,
+                  nativeId: `native:replacement:${instanceId}:${threadId}:${++replacementOrdinal}`,
+                  strength: "strong",
+                },
+              }
+            : thread;
+        }),
         resumeThread: Effect.fn("Story.StubAdapter.resumeThread")(function* ({ providerThread }) {
           if (input.config.scriptResumeThread) {
             yield* calls.suspend("resumeThread", {

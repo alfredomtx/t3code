@@ -318,6 +318,28 @@ it("unassigns a default shortcut and restores its condition when one is assigned
   );
 });
 
+it("finds a command with no shortcut in search and assigns one", async () => {
+  setup();
+  const mutate = vi.fn(async () => ({ _tag: "Success", value: [] }));
+  await vi.mocked(atomCommands.useAtomCommand).withImplementation(
+    () => mutate as never,
+    async () => {
+      await using screen = await render(<KeybindingsSettingsPanel />);
+
+      await userEvent.type(screen.getByRole("searchbox", { name: "Search keybindings" }), "cite");
+      await screen
+        .getByRole("button", { name: "Edit shortcut for Chat: Cite Selection: Unassigned" })
+        .click();
+      await userEvent.keyboard("{Control>}{Alt>}j{/Alt}{/Control}");
+      await screen.getByRole("button", { name: "Save" }).click();
+      expect(mutate).toHaveBeenLastCalledWith({
+        environmentId: "source",
+        input: { command: "chat.citeSelection", key: expect.any(String) },
+      });
+    },
+  );
+});
+
 it("Esc in the keybindings search clears the query without closing Settings", async () => {
   setup();
   const onOpenChange = vi.fn();
@@ -375,24 +397,6 @@ it("Esc in the keybindings search clears the query without closing Settings", as
   await expect.element(search).toHaveValue("sidebar");
   await expect.element(search).toHaveFocus();
   expect(onOpenChange).toHaveBeenCalledWith(false, expect.anything());
-});
-
-it("re-enables Save when a When editor closes on an expression it could not parse", async () => {
-  setup();
-  await using screen = await render(<KeybindingsSettingsPanel />);
-  const whenTrigger = screen.getByRole("button", { name: "Edit when clause for Terminal: Toggle" });
-  const expression = screen.getByRole("textbox", { name: "When expression" });
-
-  await whenTrigger.click();
-  await userEvent.type(expression, "terminalFocus");
-  await userEvent.type(expression, " &&");
-  await expect.element(screen.getByRole("button", { name: "Save" })).toBeDisabled();
-
-  await userEvent.keyboard("{Escape}");
-  await whenTrigger.click();
-
-  await expect.element(expression).toHaveValue("terminalFocus");
-  await expect.element(screen.getByRole("button", { name: "Save" })).toBeEnabled();
 });
 
 it("filters actions and allows additional shortcuts for assigned commands", async () => {

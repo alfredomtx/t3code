@@ -1,6 +1,5 @@
-import { m } from "../i18n/messages";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
-import { useGT, useMessages, plural, part as gtPart } from "gt-react";
+import { msg, useGT, useMessages, plural, part as gtPart } from "gt-react";
 import { ChildThreadApprovals } from "./chat/ChildThreadApprovals";
 import {
   draftRuntimeModeLimitsInstance,
@@ -79,6 +78,7 @@ import { armFreshSession, disarmFreshSession, useFreshSessionArmed } from "./cha
 import {
   cancelHeldComposerSend,
   countPreparingComposerImages,
+  invalidatePendingSubmit,
   useComposerSendHeld,
 } from "./chat/preparingComposerImages";
 import { useUsageLimitsPanel } from "./chat/useUsageLimitsPanel";
@@ -251,7 +251,7 @@ import { BranchToolbar, type BranchToolbarHandle } from "./BranchToolbar";
 import { ComposerContextPermissions } from "./ComposerContextPermissions";
 import { makeWorkspaceFileDropHandlers } from "./chat/workspaceFileDrop";
 import { isEditableFocused } from "../lib/editableFocus";
-import { hasPresentedActiveVoiceInput } from "../speech/voiceInputSession";
+import { backgroundVoiceInput, hasPresentedActiveVoiceInput } from "../speech/voiceInputSession";
 import { DEFAULT_RESOLVED_KEYBINDINGS, isMacPlatform } from "@t3tools/shared/keybindings";
 import { effectiveShortcutsForCommand, shortcutLabelForCommand } from "../keybindings";
 import { cn } from "~/lib/utils";
@@ -1882,7 +1882,7 @@ export default function ChatView(props: ChatViewProps) {
       toastManager.add({
         type: "error",
         title: gt`Could not download ${{ name: attachment.name }}`,
-        description: thrownErrorMessage(error, m) ?? gt`The attachment is unavailable.`,
+        description: thrownErrorMessage(error, messages) ?? gt`The attachment is unavailable.`,
       });
     }
   };
@@ -2052,10 +2052,11 @@ export default function ChatView(props: ChatViewProps) {
     ),
     refresh: useEnvironmentQueryRefresh(gitStatusAtom).refresh,
   };
-  // A checkout changes files without a workspace mutation, so Files also keys on Git's branch.
-  const filesRefName = gitStatusQuery.data?.refName ?? null;
+  // A checkout, reset or pull changes files without a workspace mutation, so Files also keys on
+  // Git's HEAD commit, or on its branch from a server that does not send the commit.
+  const filesHead = gitStatusQuery.data?.headSha ?? gitStatusQuery.data?.refName ?? null;
   const filesMutationId =
-    filesRefName === null ? workspaceMutationId : `${workspaceMutationId ?? ""}:${filesRefName}`;
+    filesHead === null ? workspaceMutationId : `${workspaceMutationId ?? ""}:${filesHead}`;
   const keybindings = useAtomValue(primaryServerKeybindingsAtom);
   const backgroundThread = use(BackgroundThreadContext);
   const ownerDocument = view.document;
@@ -2256,7 +2257,7 @@ export default function ChatView(props: ChatViewProps) {
       const error = squashAtomCommandFailure(result);
       setThreadError(
         activeThread.id,
-        thrownErrorMessage(error, m) ?? gt`Failed to interrupt the current turn.`,
+        thrownErrorMessage(error, messages) ?? gt`Failed to interrupt the current turn.`,
       );
     }
   };
@@ -2482,6 +2483,7 @@ export default function ChatView(props: ChatViewProps) {
   useProactivePanels({
     threadRef: isServerThread && !embedded ? activeThreadRef : null,
     enabled: settings.proactivePanelsEnabled && !shouldUsePlanSidebarSheet && !embedded,
+    poppedOut,
     settingsHydrated: clientSettingsHydrated,
     threadDetailLoading,
     runningTurnId: activeRunningTurnId,
@@ -3359,7 +3361,7 @@ export default function ChatView(props: ChatViewProps) {
       },
       "thread.steerQueuedMessage": ({ event }) => {
         if (event.isComposing || event.keyCode === 229) return false;
-        // Frozen dictation blurs the composer to the page; keep Ctrl+Enter free for dictation submit on non-Mac.
+        // Leave Ctrl+Enter to dictation submission on non-Mac platforms.
         if (
           (composerRef.current?.isVoiceInputActive() || hasPresentedActiveVoiceInput()) &&
           event.key === "Enter" &&
@@ -3402,7 +3404,9 @@ export default function ChatView(props: ChatViewProps) {
         // Leave Escape to dictation while it runs.
         if (
           event.key === "Escape" &&
-          (composerRef.current?.isVoiceInputActive() || hasPresentedActiveVoiceInput())
+          (composerRef.current?.isVoiceInputActive() ||
+            hasPresentedActiveVoiceInput() ||
+            backgroundVoiceInput())
         ) {
           return false;
         }
@@ -3699,10 +3703,12 @@ export default function ChatView(props: ChatViewProps) {
     !isProviderSubagent &&
     activeThreadRef !== null;
   const onAttachPreviewFile = useStableCallback(async (readFile: () => Promise<File>) => {
-    const draftKey = composerRef.current?.getAttachmentTargetKey();
-    if (!canAttachPreviewFile || draftKey === undefined) return;
+    const composer = composerRef.current;
+    if (!canAttachPreviewFile || !composer?.acceptsNewAttachments) return;
+    const draftKey = composer.getAttachmentTargetKey();
     // Claims the clicked draft so it cannot be sent or stashed while the file is read.
     pendingDraftWork.begin(draftKey);
+    let staged = false;
     const attach = async () => {
       const file = await readFile();
       if (
@@ -3713,9 +3719,10 @@ export default function ChatView(props: ChatViewProps) {
         return;
       const staging = composerRef.current?.attachFilesToThread(routeThreadRef, [file], {
         focus: false,
+        reservedDraftKey: draftKey,
       });
       if (staging) {
-        await staging;
+        staged = await staging;
         return;
       }
       toastManager.add({
@@ -3735,10 +3742,13 @@ export default function ChatView(props: ChatViewProps) {
         toastManager.add({
           type: "error",
           title: gt`Unable to add to chat`,
-          description: thrownErrorMessage(error, m) ?? gt`The attachment is unavailable.`,
+          description: thrownErrorMessage(error, messages) ?? gt`The attachment is unavailable.`,
         });
       })
-      .finally(() => pendingDraftWork.end(draftKey));
+      .finally(() => {
+        if (!staged) invalidatePendingSubmit(draftKey);
+        pendingDraftWork.end(draftKey);
+      });
   });
   const steerShortcuts = effectiveShortcutsForCommand(keybindings, "thread.steerQueuedMessage", {
     context: { terminalFocus: false },
@@ -4831,7 +4841,14 @@ export default function ChatView(props: ChatViewProps) {
           onOpenInMainView={openSurfaceInMainView}
           onRenameDevice={(surfaceId, title) => {
             if (activeThreadRef)
-              useRightPanelStore.getState().renameDevice(activeThreadRef, surfaceId, title);
+              useRightPanelStore
+                .getState()
+                .renameDevice(
+                  activeThreadRef,
+                  surfaceId,
+                  title,
+                  messages(msg({ context: "a simulator or emulator" })`Device`),
+                );
           }}
           onCloseOtherSurfaces={closeOtherRightPanelSurfacesStable}
           onCloseSurfacesToRight={closeRightPanelSurfacesToRightStable}

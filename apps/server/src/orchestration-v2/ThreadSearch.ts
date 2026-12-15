@@ -42,6 +42,7 @@ import {
 } from "@t3tools/shared/paletteSearch";
 import { threadSearchPullRequests } from "@t3tools/shared/threadPullRequests";
 import { indexedMessageCondition, searchableThreadCondition } from "./liveMessageSearchIndex.ts";
+import { indexedSearchText } from "./messageSearchText.ts";
 import { loadOlderSettledThreadsPage } from "./ShellStream.ts";
 import { withoutWebhookUrlToken } from "../scheduledTasks/webhookUrlToken.ts";
 
@@ -50,9 +51,7 @@ import { withoutWebhookUrlToken } from "../scheduledTasks/webhookUrlToken.ts";
  * filters read "resume" in "re\u0301sume\u0301" as the index does.
  */
 const unaccentedMessageSearchText = (sql: SqlClient.SqlClient) => {
-  const text = sql.literal(
-    `replace(replace(COALESCE(messages.search_text, json_extract(messages.payload_json, '$.text')), '’', ''''), '‘', '''')`,
-  );
+  const text = sql`replace(replace(${messageSearchText(sql)}, '’', ''''), '‘', '''')`;
   // Each dropped accent is U+0300-U+0331, whose UTF-8 starts with byte 0xCC.
   return sql`CASE WHEN instr(CAST(${text} AS BLOB), x'cc') > 0
     THEN ${stripMessageSearchAccents(sql)} ELSE ${text} END`;
@@ -456,7 +455,7 @@ export const messageHitsQuery = (
             messages.thread_id AS "threadId",
             eligible.project_id AS "projectId",
             messages.role AS source,
-            ${messageSearchText(sql)} AS text,
+            json_extract(messages.payload_json, '$.text') AS text,
             messages.created_at AS "messageCreatedAt"
           FROM orchestration_v2_projection_messages AS messages
           INNER JOIN eligible ON eligible.thread_id = messages.thread_id
@@ -472,7 +471,7 @@ export const messageHitsQuery = (
             messages.thread_id AS "threadId",
             eligible.project_id AS "projectId",
             messages.role AS source,
-            ${messageSearchText(sql)} AS text,
+            json_extract(messages.payload_json, '$.text') AS text,
             messages.created_at AS "messageCreatedAt"
           FROM orchestration_v2_message_search
           INNER JOIN orchestration_v2_projection_messages AS messages
@@ -788,7 +787,7 @@ export const make = Effect.gen(function* () {
     for (const row of rows) {
       // A thread shows a link as its text, so messages are matched as they read. Webhook URL
       // tokens are withheld before matching, so a snippet cut inside the URL has none.
-      const text = withoutWebhookUrlToken(row.text);
+      const text = withoutWebhookUrlToken(indexedSearchText(row.text) ?? row.text);
       const match = matchMessage(text);
       if (match === null) continue;
       const hit = { row, text, quality: match.quality, offset: match.offset };

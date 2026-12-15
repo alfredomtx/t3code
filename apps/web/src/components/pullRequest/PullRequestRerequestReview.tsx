@@ -1,11 +1,10 @@
 import type { EnvironmentId, PullRequestActor, PullRequestRef } from "@t3tools/contracts";
 import { useAtomValue } from "@effect/atom-react";
-import { msg, useGT } from "gt-react";
+import { useGT } from "gt-react";
 import { ClockIcon, RotateCwIcon } from "lucide-react";
 import { useState } from "react";
 
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
-import { m } from "~/i18n/messages";
 import { pullRequestEnvironment } from "~/state/pullRequests";
 import { useEnvironmentQuery } from "~/state/query";
 import { useAtomCommand } from "~/state/use-atom-command";
@@ -85,7 +84,7 @@ export function PullRequestRerequestReview({
                 title: gt`Could not ask ${{ logins: actor.login }} for a review`,
                 description: readableFailure(
                   squashAtomCommandFailure(result),
-                  m(msg("The environment request failed.")),
+                  gt`The environment request failed.`,
                 ),
               });
             }

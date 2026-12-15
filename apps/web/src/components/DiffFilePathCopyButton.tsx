@@ -1,5 +1,5 @@
 import { formatFilePathForClipboard } from "@t3tools/client-runtime/media-actions";
-import { useGT } from "gt-react";
+import { useMessages, useGT } from "gt-react";
 import { CheckIcon, CopyIcon } from "lucide-react";
 import { useRef } from "react";
 import { useCopyToClipboard } from "../hooks/useCopyToClipboard";
@@ -40,9 +40,10 @@ function DiffFileCopyButton({
   tooltip: string;
 }) {
   const gt = useGT();
+  const m = useMessages();
   const ref = useRef<HTMLButtonElement>(null);
   const { copyToClipboard, isCopied } = useCopyToClipboard<void>({
-    onError: (error) => showAnchoredCopyErrorToast(ref, error),
+    onError: (error) => showAnchoredCopyErrorToast(ref, error, m),
     timeout: ANCHORED_COPY_TOAST_TIMEOUT_MS,
   });
 

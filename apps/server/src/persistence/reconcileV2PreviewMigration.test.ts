@@ -72,6 +72,7 @@ it.effect("appends upstream migrations after published Personal migration 108", 
       [148, "ScheduledTaskSendMode"],
       [149, "SubagentResultTransferIndex"],
       [150, "EffectOutboxPruneIndex"],
+      [151, "WorkflowStepThreadIndex"],
     ]);
     assert.deepStrictEqual(yield* runMigrations(), []);
   }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
@@ -181,6 +182,7 @@ describe("V2 preview upgrade", () => {
         [148, "ScheduledTaskSendMode"],
         [149, "SubagentResultTransferIndex"],
         [150, "EffectOutboxPruneIndex"],
+        [151, "WorkflowStepThreadIndex"],
       ]);
       assert.deepStrictEqual(yield* runMigrations(), []);
       assert.deepStrictEqual(yield* sql`SELECT * FROM orchestration_v2_legacy_imports`, imports);
@@ -354,6 +356,7 @@ describe("V2 preview upgrade", () => {
         [148, "ScheduledTaskSendMode"],
         [149, "SubagentResultTransferIndex"],
         [150, "EffectOutboxPruneIndex"],
+        [151, "WorkflowStepThreadIndex"],
       ]);
     }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
   );

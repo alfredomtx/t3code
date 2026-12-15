@@ -94,15 +94,18 @@ describe("check:changed", () => {
       (_, index) => `apps/web/src/browser-${index}.browser.test.tsx`,
     );
     assert.deepStrictEqual(
-      splitTests([
-        ...unit,
-        ".github/scripts/ci-changes.test.cjs",
-        ...browser,
-        ".github\\scripts\\thread-transfer-report.test.cjs",
-        ...unit,
-        ...browser,
-        "apps\\server\\unit-0.test.ts",
-      ]),
+      splitTests(
+        [
+          ...unit,
+          ".github/scripts/ci-changes.test.cjs",
+          ...browser,
+          ".github\\scripts\\thread-transfer-report.test.cjs",
+          ...unit,
+          ...browser,
+          "apps\\server\\unit-0.test.ts",
+        ],
+        "win32",
+      ),
       {
         vitestBatches: [unit.slice(0, 30), unit.slice(30), browser.slice(0, 30), browser.slice(30)],
         nodeTests: [
@@ -111,8 +114,8 @@ describe("check:changed", () => {
         ],
       },
     );
-    assert.deepStrictEqual(splitTests([]), { vitestBatches: [], nodeTests: [] });
-    assert.deepStrictEqual(splitTests(unit.slice(0, 30)), {
+    assert.deepStrictEqual(splitTests([], "linux"), { vitestBatches: [], nodeTests: [] });
+    assert.deepStrictEqual(splitTests(unit.slice(0, 30), "linux"), {
       vitestBatches: [unit.slice(0, 30)],
       nodeTests: [],
     });
@@ -120,12 +123,15 @@ describe("check:changed", () => {
 
   it("passes each test once when git and the sibling scan spell it with different separators", () => {
     assert.deepStrictEqual(
-      splitTests([
-        "scripts/check-changed.test.ts",
-        NodePath.win32.join("scripts", "check-changed.test.ts"),
-        ".github/scripts/ci-changes.test.cjs",
-        NodePath.win32.join(".github", "scripts", "ci-changes.test.cjs"),
-      ]),
+      splitTests(
+        [
+          "scripts/check-changed.test.ts",
+          NodePath.win32.join("scripts", "check-changed.test.ts"),
+          ".github/scripts/ci-changes.test.cjs",
+          NodePath.win32.join(".github", "scripts", "ci-changes.test.cjs"),
+        ],
+        "win32",
+      ),
       {
         vitestBatches: [["scripts/check-changed.test.ts"]],
         nodeTests: [".github/scripts/ci-changes.test.cjs"],

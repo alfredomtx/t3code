@@ -1,5 +1,4 @@
-import { msg } from "gt-react";
-import { m } from "~/i18n/messages";
+import { getMessages, msg } from "gt-react";
 import { useAtomValue } from "@effect/atom-react";
 import type { EnvironmentId, PullRequestDetailView } from "@t3tools/contracts";
 import {
@@ -87,7 +86,8 @@ export function useOpenPullRequestFile(
     }
   };
   return (filePath: string) =>
-    openFile(filePath).catch((error: unknown) => {
+    openFile(filePath).catch(async (error: unknown) => {
+      const m = await getMessages();
       toastManager.add({
         type: "error",
         title: m(msg("Could not open file in editor")),

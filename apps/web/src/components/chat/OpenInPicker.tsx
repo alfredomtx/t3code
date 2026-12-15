@@ -282,7 +282,7 @@ export const OpenInPicker = memo(function OpenInPicker({
       onPointerDownCapture={coach.capture}
       onClick={(event) => {
         if (!preferredEditor) return;
-        const label = editorLabelForPlatform(preferredEditor, navigator.platform);
+        const label = editorLabelForPlatform(preferredEditor, navigator.platform, messages);
         const remind = coach.prepare("editor.openFavorite", event);
         void openInEditor(preferredEditor).then((opened) => {
           if (opened) {
