@@ -10653,10 +10653,15 @@ it.layer(layerTest)("branch change totals after a failed read", (it) => {
             return handle;
           listings++;
           if (listings > 1) return handle;
-          yield* Deferred.succeed(listingStarted, undefined);
           return ChildProcessSpawner.makeHandle({
             ...handle,
-            exitCode: handle.exitCode.pipe(Effect.tap(() => Deferred.await(releaseListing))),
+            exitCode: handle.exitCode.pipe(
+              Effect.tap(() =>
+                Deferred.succeed(listingStarted, undefined).pipe(
+                  Effect.andThen(Deferred.await(releaseListing)),
+                ),
+              ),
+            ),
           });
         }),
       );

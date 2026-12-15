@@ -386,8 +386,15 @@ describe("Regressions: Provider turn startup", () => {
     },
   ])("leaves the native thread after Codex rejects its stored input ($name)", (row) => {
     const thread = Thread.ref("rejected-native-input");
-    return Story.make({ name: "rejected-native-input" })(
-      Story.runningTurn(thread, "Baseline"),
+    return Story.make({
+      name: "rejected-native-input",
+      providers: { codex: { scriptEnsureThread: true } },
+    })(
+      Story.when(Thread.create(thread)),
+      Story.when(Thread.send(thread, "Baseline")),
+      Story.call(Provider.ensureThread, { threadId: thread }),
+      Story.succeed(Provider.ensureThread),
+      Story.turnStarts(thread, "Baseline"),
       Story.emit(Provider.turnCompleted(thread)),
       Story.when(Thread.send(thread, "Summarize the attached recordings")),
       Story.turnStarts(thread, "Summarize the attached recordings"),
@@ -395,6 +402,7 @@ describe("Regressions: Provider turn startup", () => {
       Story.runs(thread, ["completed", "failed"]),
 
       Story.when(Thread.send(thread, "Text only follow-up")),
+      Story.call(Provider.ensureThread, { threadId: thread }),
       Story.projection(thread, ({ providerThreads }) => {
         assert.equal(
           providerThreads[0]?.status,
@@ -402,6 +410,12 @@ describe("Regressions: Provider turn startup", () => {
           "the follow-up must leave the native thread that holds the rejected input",
         );
       }),
+      Story.succeed(Provider.ensureThread),
+      Story.call(Provider.startTurn, { threadId: thread }),
+      Story.projection(thread, ({ providerThreads }) => {
+        assert.match(providerThreads[0]?.nativeThreadRef?.nativeId ?? "", /^native:replacement:/);
+      }),
+      Story.succeed(Provider.startTurn),
     );
   });
 });
