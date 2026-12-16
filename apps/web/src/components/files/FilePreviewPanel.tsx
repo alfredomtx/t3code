@@ -1320,6 +1320,8 @@ function EditableFileSurface({
             onEditChange={handleEditChange}
             options={{
               disableFileHeader: true,
+              // Keep the highlighted DOM when Pierre attaches the editor.
+              useTokenTransformer: true,
               enableGutterUtility: !hasOpenCommentForm,
               enableLineSelection: !hasOpenCommentForm,
               onGutterUtilityClick: setSelectedRange,

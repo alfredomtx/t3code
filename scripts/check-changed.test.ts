@@ -13,6 +13,7 @@ import * as TestClock from "effect/testing/TestClock";
 import {
   changedInputCategories,
   compactStepOutput,
+  formatFileBatches,
   runSteps,
   splitTests,
   type InputCategoryDigests,
@@ -437,6 +438,26 @@ it("--compact omits passing step output, shows failing diagnostics, preserves ex
   expect(cached.stdout).toContain("Nothing changed since the last passing run.");
   expect(cached.stdout).toContain("  cache: hit");
 });
+
+it.each(["darwin", "win32"] as const)(
+  "bounds formatter arguments on %s without dropping paths",
+  (platform) => {
+    const paths = Array.from(
+      { length: 1000 },
+      (_, index) => `.repos/reference/${"研究 ".repeat(48)}/sample ${index}.ts`,
+    );
+    const batches = formatFileBatches(paths, platform);
+    const limit = (platform === "win32" ? 16 : 96) * 1024;
+
+    expect(batches.length).toBeGreaterThan(1);
+    expect(batches.flat()).toEqual(paths);
+    for (const batch of batches) {
+      expect(
+        batch.reduce((bytes, file) => bytes + Buffer.byteLength(file) + 8, 0),
+      ).toBeLessThanOrEqual(limit);
+    }
+  },
+);
 
 it("--format formats changed files before running checks and caches the post-format state", () => {
   using project = launcherFixture();

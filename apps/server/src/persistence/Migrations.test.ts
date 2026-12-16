@@ -305,6 +305,8 @@ describe("runMigrations", () => {
           [149, "SubagentResultTransferIndex"],
           [150, "EffectOutboxPruneIndex"],
           [151, "WorkflowStepThreadIndex"],
+          [152, "HomeWidgets"],
+          [153, "HomeWidgetInlineWorkOutput"],
         ]);
         assert.deepStrictEqual(
           yield* sql`SELECT * FROM workflow_opened_run_receipts`,
@@ -650,6 +652,8 @@ describe("runMigrations", () => {
           [149, "SubagentResultTransferIndex"],
           [150, "EffectOutboxPruneIndex"],
           [151, "WorkflowStepThreadIndex"],
+          [152, "HomeWidgets"],
+          [153, "HomeWidgetInlineWorkOutput"],
         ]);
         assert.deepStrictEqual((yield* history).slice(0, 134), prefix);
 
