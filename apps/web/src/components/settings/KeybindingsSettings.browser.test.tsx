@@ -46,6 +46,24 @@ import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { localKeybindingsAtom, mergeLocalKeybindings } from "~/localKeybindings";
 import { resolveShortcutCommand } from "~/keybindings";
 
+// Mounting every default row takes seconds on a loaded CI runner and timed these tests out.
+const shownCommands = new Set([
+  "rightPanel.toggleMaximized",
+  "rightPanel.nextTab",
+  "thread.editLastSentMessage",
+  "sidebar.toggle",
+  "composer.sendBackground",
+  "chat.citeSelection",
+  "terminal.toggle",
+]);
+vi.mock(import("./KeybindingsSettings.logic"), async (original) => {
+  const logic = await original();
+  return {
+    ...logic,
+    buildKeybindingRows: (...args) =>
+      logic.buildKeybindingRows(...args).filter((row) => shownCommands.has(row.command)),
+  };
+});
 import { KeybindingsSettingsPanel } from "./KeybindingsSettings";
 
 function setup() {

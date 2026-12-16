@@ -327,7 +327,7 @@ it("keeps the diff after a refresh that brings back the same page", async () => 
   await expect.element(screen.getByText("1 file", { exact: true })).toBeVisible();
 });
 
-it("copies a nested file's name without toggling its diff", async () => {
+it("copies a nested file's name and path without toggling its diff", async () => {
   using writeText = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue(undefined);
   using fixture = setup(null, {
     patch: patch([".harness-composer/state/bootstrap-progress.yaml"]),
@@ -341,6 +341,13 @@ it("copies a nested file's name without toggling its diff", async () => {
   await screen.getByRole("button", { name: "Copy filename", exact: true }).click();
 
   await expect.poll(() => writeText.mock.calls).toEqual([["bootstrap-progress.yaml"]]);
+  await expect.element(collapse).toBeVisible();
+
+  await screen.getByRole("button", { name: "Copy file path", exact: true }).click();
+
+  await expect
+    .poll(() => writeText.mock.calls)
+    .toEqual([["bootstrap-progress.yaml"], [".harness-composer/state/bootstrap-progress.yaml"]]);
   await expect.element(collapse).toBeVisible();
 });
 

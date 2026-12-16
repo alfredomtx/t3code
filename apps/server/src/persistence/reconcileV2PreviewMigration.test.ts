@@ -1,4 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
+import { homeWidgetIdFromToolItem } from "@t3tools/shared/toolOutput";
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
@@ -73,8 +74,44 @@ it.effect("appends upstream migrations after published Personal migration 108", 
       [149, "SubagentResultTransferIndex"],
       [150, "EffectOutboxPruneIndex"],
       [151, "WorkflowStepThreadIndex"],
+      [152, "HomeWidgets"],
+      [153, "HomeWidgetInlineWorkOutput"],
     ]);
     assert.deepStrictEqual(yield* runMigrations(), []);
+  }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
+);
+
+it.effect("backfills historical widget calls even when live rendering rejects the result", () =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    yield* runMigrations({ toMigrationInclusive: 151 });
+    const failedWidget = {
+      toolName: "t3-code.t3_widget_set",
+      output: { isError: true, homeWidgetId: "home-widget:failed" },
+    };
+    assert.isUndefined(homeWidgetIdFromToolItem(failedWidget));
+    yield* sql`
+      INSERT INTO orchestration_v2_projection_turn_items
+        (turn_item_id, thread_id, ordinal, type, status, updated_at, payload_json)
+      VALUES
+        ('widget', 'thread', 1, 'dynamic_tool', 'failed', '2026-12-16', ${JSON.stringify(failedWidget)}),
+        ('other', 'thread', 2, 'dynamic_tool', 'failed', '2026-12-16', '{"toolName":"other"}')
+    `;
+    assert.deepStrictEqual(yield* runMigrations(), [
+      [152, "HomeWidgets"],
+      [153, "HomeWidgetInlineWorkOutput"],
+    ]);
+    assert.deepStrictEqual(
+      yield* sql`
+        SELECT turn_item_id, inline_work_output
+        FROM orchestration_v2_projection_turn_items
+        ORDER BY ordinal
+      `,
+      [
+        { turn_item_id: "widget", inline_work_output: 1 },
+        { turn_item_id: "other", inline_work_output: 0 },
+      ],
+    );
   }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
 );
 
@@ -183,6 +220,8 @@ describe("V2 preview upgrade", () => {
         [149, "SubagentResultTransferIndex"],
         [150, "EffectOutboxPruneIndex"],
         [151, "WorkflowStepThreadIndex"],
+        [152, "HomeWidgets"],
+        [153, "HomeWidgetInlineWorkOutput"],
       ]);
       assert.deepStrictEqual(yield* runMigrations(), []);
       assert.deepStrictEqual(yield* sql`SELECT * FROM orchestration_v2_legacy_imports`, imports);
@@ -357,6 +396,8 @@ describe("V2 preview upgrade", () => {
         [149, "SubagentResultTransferIndex"],
         [150, "EffectOutboxPruneIndex"],
         [151, "WorkflowStepThreadIndex"],
+        [152, "HomeWidgets"],
+        [153, "HomeWidgetInlineWorkOutput"],
       ]);
     }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
   );

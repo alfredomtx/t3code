@@ -1,4 +1,4 @@
-import { viewedImagePreviewPath } from "@t3tools/shared/mediaPreview";
+import { liveViewedImagePreviewPath } from "@t3tools/shared/mediaPreview";
 import { COMPUTER_USE_TOOL_SOURCE, dynamicToolSurface } from "@t3tools/shared/toolActivity";
 import type {
   ToolActivityIcon,
@@ -129,7 +129,7 @@ export function extractToolActivityPresentation(
       ? COMPUTER_USE_TOOL_SOURCE
       : retainedSource;
   const toolIcon = activityIcon(payload?.toolIcon);
-  const viewedImagePath = viewedImagePreviewPath(payload?.viewedImagePath);
+  const viewedImagePath = liveViewedImagePreviewPath(payload?.viewedImagePath);
   return {
     ...(toolSurface ? { toolSurface } : {}),
     ...(toolIcon ? { toolIcon } : {}),

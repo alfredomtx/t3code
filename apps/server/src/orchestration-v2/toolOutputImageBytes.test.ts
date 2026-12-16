@@ -3,7 +3,8 @@ import { toolOutputImages } from "@t3tools/shared/toolOutput";
 import * as DateTime from "effect/DateTime";
 import { describe, expect, it } from "vite-plus/test";
 
-import { stripUnservedToolOutputImageBytes } from "./toolOutputImageBytes.ts";
+import { stripUnservedToolOutputImageBytes } from "./liveToolOutputImageBytes.ts";
+import { stripUnservedToolOutputImageBytes as stripHistoricalToolOutputImageBytes } from "./toolOutputImageBytes.ts";
 
 const PNG_BYTES = 3_000;
 const PNG_BASE64 = Buffer.alloc(PNG_BYTES, 7).toString("base64");
@@ -87,6 +88,39 @@ describe("stripUnservedToolOutputImageBytes", () => {
     expect(toolOutputImages(outputOf(stripped))).toEqual([
       { mimeType: "image/png", data: PNG_BASE64 },
       { mimeType: "image/jpeg", data: PADDED_BASE64 },
+    ]);
+  });
+
+  it("keeps the image an MCP app receives in its tool result", () => {
+    const panelImage = { type: "image", mimeType: "image/png", data: PNG_BASE64 };
+    const item = toolItem(
+      {
+        t3McpApp: {
+          attachmentId: "mcp-app-html",
+          server: "grafana",
+          tool: "get_panel_image",
+          resourceUri: "ui://mcp-grafana/panel-viewer.html",
+        },
+        result: {
+          content: [panelImage, { type: "text", text: "http://localhost:3000/d/abc?viewPanel=1" }],
+          structuredContent: { deeplink: "http://localhost:3000/d/abc?viewPanel=1" },
+        },
+      },
+      "mcp__grafana__get_panel_image",
+    );
+
+    const stripped = stripUnservedToolOutputImageBytes(item);
+
+    expect(stripped).toBe(item);
+  });
+
+  it("retains historical APNG tool images while live ingestion uses the file preview", () => {
+    const image = { type: "image", mimeType: "image/png", data: PNG_BASE64 };
+    const item = toolItem({ content: [image] }, "Read", "/tmp/shot.APNG");
+
+    expect(stripHistoricalToolOutputImageBytes(item)).toBe(item);
+    expect(toolOutputImages(outputOf(stripUnservedToolOutputImageBytes(item)))).toEqual([
+      { mimeType: "image/png" },
     ]);
   });
 

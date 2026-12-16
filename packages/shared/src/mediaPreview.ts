@@ -19,7 +19,8 @@ export function fileIconPathForMimeType(path: string, mimeType?: string): string
   return extension ? `file.${extension}` : path;
 }
 
-export const WORKSPACE_IMAGE_PREVIEW_EXTENSIONS = [
+// Published migration 137 uses this historical extension set.
+const HISTORICAL_VIEWED_IMAGE_EXTENSIONS = [
   ".avif",
   ".bmp",
   ".gif",
@@ -36,7 +37,13 @@ export const WORKSPACE_IMAGE_PREVIEW_EXTENSIONS = [
   ".webp",
 ] as const;
 
+export const WORKSPACE_IMAGE_PREVIEW_EXTENSIONS = [
+  ".apng",
+  ...HISTORICAL_VIEWED_IMAGE_EXTENSIONS,
+] as const;
+
 const IMAGE_MIME_TYPE_BY_EXTENSION = new Map([
+  [".apng", "image/apng"],
   [".avif", "image/avif"],
   [".bmp", "image/bmp"],
   [".heic", "image/heic"],
@@ -123,15 +130,27 @@ export function isWorkspaceImagePreviewPath(path: string): boolean {
   return WORKSPACE_IMAGE_PREVIEW_EXTENSIONS.some((extension) => literalPath.endsWith(extension));
 }
 
-/** The trimmed path a tool's viewed image previews from, when clients can load it. */
-export function viewedImagePreviewPath(path: unknown): string | undefined {
+function readViewedImagePreviewPath(
+  path: unknown,
+  extensions: ReadonlyArray<string>,
+): string | undefined {
   const trimmed = typeof path === "string" ? path.trim() : "";
+  const literalPath = trimmed.toLowerCase();
   return trimmed.length <= 4096 &&
     !/[\r\n]/.test(trimmed) &&
     !/^(?!file:)[a-z][a-z\d+.-]+:\/\//i.test(trimmed) &&
-    isWorkspaceImagePreviewPath(trimmed)
+    extensions.some((extension) => literalPath.endsWith(extension))
     ? trimmed
     : undefined;
+}
+
+export function viewedImagePreviewPath(path: unknown): string | undefined {
+  return readViewedImagePreviewPath(path, HISTORICAL_VIEWED_IMAGE_EXTENSIONS);
+}
+
+/** The trimmed path a tool's viewed image previews from, when clients can load it. */
+export function liveViewedImagePreviewPath(path: unknown): string | undefined {
+  return readViewedImagePreviewPath(path, WORKSPACE_IMAGE_PREVIEW_EXTENSIONS);
 }
 
 export function isWorkspaceAudioPreviewPath(path: string): boolean {

@@ -6,7 +6,7 @@ import type {
 import { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { commandItemOutput } from "@t3tools/shared/commandOutput";
 import { MCP_APP_OUTPUT_KEY } from "@t3tools/shared/mcpApp";
-import { viewedImagePreviewPath } from "@t3tools/shared/mediaPreview";
+import { liveViewedImagePreviewPath } from "@t3tools/shared/mediaPreview";
 import {
   collectToolFilePaths,
   isJavaScriptReplTool,
@@ -345,7 +345,7 @@ function dynamicToolOutputText(
 ): string | null {
   const output = item.output;
   if (!isRecord(output) || !(MCP_APP_OUTPUT_KEY in output) || !("result" in output)) {
-    return formatToolValue(output, viewedImagePreviewPath(item.viewedImagePath) !== undefined);
+    return formatToolValue(output, liveViewedImagePreviewPath(item.viewedImagePath) !== undefined);
   }
   const result = output.result;
   return formatToolValue(isRecord(result) ? mcpToolResultOutput(result) : result, false, []);
@@ -634,7 +634,7 @@ export function turnItemOutputImages(
   if (
     item.type !== "dynamic_tool" ||
     item.outputOmitted === true ||
-    viewedImagePreviewPath(item.viewedImagePath) !== undefined
+    liveViewedImagePreviewPath(item.viewedImagePath) !== undefined
   ) {
     return [];
   }

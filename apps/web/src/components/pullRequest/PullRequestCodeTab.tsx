@@ -119,7 +119,7 @@ import { useEnvironmentQuery } from "~/state/query";
 import { useAtomCommand } from "~/state/use-atom-command";
 
 import { ChatMarkdownAssetImage } from "../chat/ChatMarkdownMedia";
-import { DiffFileNameCopyButton } from "../DiffFilePathCopyButton";
+import { DiffFileNameCopyButton, DiffFilePathCopyButton } from "../DiffFilePathCopyButton";
 import { DiffPanelLoadingState } from "../DiffPanelShell";
 import { useDiffWorkerPool, useDiffWorkerPoolReady } from "../DiffWorkerPoolProvider";
 import { DiffCommentAnnotation } from "../diffs/DiffCommentAnnotation";
@@ -2517,7 +2517,12 @@ function PullRequestCodeTab({
                 if (item.type !== "diff") return null;
                 const path = resolveFileDiffPath(item.fileDiff);
                 const fileName = path.slice(path.lastIndexOf("/") + 1);
-                return fileName ? <DiffFileNameCopyButton fileName={fileName} /> : null;
+                return fileName ? (
+                  <>
+                    <DiffFileNameCopyButton fileName={fileName} />
+                    <DiffFilePathCopyButton filePath={path} workspaceRoot={undefined} />
+                  </>
+                ) : null;
               }}
               renderHeaderMetadata={renderHeaderMetadata}
               renderAnnotation={renderAnnotation}
